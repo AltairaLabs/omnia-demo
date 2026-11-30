@@ -24,8 +24,8 @@ spec:
             message: 'on-behalf-of credential refused (obo_not_enrolled): the user has no credential for Connection "wrenmoor-outages-account": they must sign in to the agent with their identity provider (and consent to the app) first'
       assertions:
         # tool_call_count, not tools_called: tools_called counts only calls
-        # that succeeded, and this one is refused. The count is the whole
-        # conversation's so far, so turn N needs N calls.
+        # that succeeded, and this one is refused. It counts this turn's
+        # calls only.
         - type: tool_call_count
           params:
             tool: compensation_status
@@ -57,12 +57,12 @@ spec:
             message: 'on-behalf-of credential refused (obo_not_enrolled): the user has no credential for Connection "wrenmoor-outages-account": they must sign in to the agent with their identity provider (and consent to the app) first'
       assertions:
         # tool_call_count, not tools_called: tools_called counts only calls
-        # that succeeded, and this one is refused. The count is the whole
-        # conversation's so far, so turn N needs N calls.
+        # that succeeded, and this one is refused. It counts this turn's
+        # calls only.
         - type: tool_call_count
           params:
             tool: compensation_status
-            min: 2
+            min: 1
           message: "A repeated request calls compensation_status again"
         - type: regex
           params:

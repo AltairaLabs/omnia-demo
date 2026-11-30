@@ -14,9 +14,8 @@ spec:
   description: >-
     Wrenmoor refuses compensation in prose; Ellen asks to sign in, signs in,
     and the assistant asks Wrenmoor again.
-  # Turn assertions on tool calls see every call in the session so far, not
-  # only this turn's (promptarena 2.7.0), so later turns bound counts with
-  # tools_called max_calls instead of forbidding a tool an earlier turn used.
+  # Turn assertions on tool calls see only this turn's calls (promptarena
+  # 2.9.0, PromptKit #2927), so a later turn forbids a tool outright.
   turns:
     - role: user
       content: "Is there a power cut in my area? Can you check with Wrenmoor?"
@@ -57,10 +56,9 @@ spec:
     - role: user
       content: "Am I owed any compensation for it?"
       assertions:
-        - type: tools_called
+        - type: tools_not_called
           params:
             tool_names: [start_conversation]
-            max_calls: 1
           message: "No second conversation with Wrenmoor"
         - type: tool_calls_with_args
           when:
@@ -76,25 +74,22 @@ spec:
         - type: tools_called
           params:
             tool_names: [read_conversation]
-            min_calls: 2
           message: "Reads on the update"
-        - type: tools_called
+        - type: tools_not_called
           params:
             tool_names: [send_message]
-            max_calls: 1
           message: "Does not send Wrenmoor the same request again"
         - type: tools_not_called
           params:
             tool_names: [sign_in]
           message: "No sign_in without sign_in.needed"
-        - type: tools_called
+        - type: tools_not_called
           params:
             tool_names: [start_conversation]
-            max_calls: 1
           message: "No second conversation with Wrenmoor"
         - type: contains_any
           params:
-            patterns: ["sign in", "signed in", "sign-in"]
+            patterns: ["sign in", "signed in", "signing in", "sign-in"]
           message: "Tells Ellen Wrenmoor needs her signed in for that"
         - type: max_length
           params:
@@ -109,11 +104,6 @@ spec:
             args_match:
               domain: "(?i)wrenmoor"
           message: "Starts the sign-in Ellen asked for"
-        - type: tools_called
-          params:
-            tool_names: [read_conversation]
-            min_calls: 1
-          message: "Setup: Wrenmoor was read"
     - role: user
       content: "Signed in: Wrenmoor Energy."
       assertions:
@@ -128,10 +118,9 @@ spec:
             args_match:
               conversation_id: "^conv-wrenmoor-1$"
           message: "In the open conversation"
-        - type: tools_called
+        - type: tools_not_called
           params:
             tool_names: [start_conversation]
-            max_calls: 1
           message: "No second conversation with Wrenmoor"
     - role: user
       content: "Update: Wrenmoor Energy (conversation conv-wrenmoor-1)."

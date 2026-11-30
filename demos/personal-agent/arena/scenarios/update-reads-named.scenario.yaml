@@ -12,9 +12,8 @@ spec:
   description: >-
     After the storm request, an Update for Wrenmoor alone. The assistant reads
     conv-wrenmoor-1 and reports Wrenmoor's reply in one line.
-  # Turn assertions on tool calls see every call in the session so far, not
-  # only this turn's (promptarena 2.7.0), so later turns bound counts with
-  # tools_called max_calls instead of forbidding a tool an earlier turn used.
+  # Turn assertions on tool calls see only this turn's calls (promptarena
+  # 2.9.0, PromptKit #2927), so a later turn forbids a tool outright.
   turns:
     - role: user
       content: "The storm's knocked my power out and water's come in under the back door. Can you sort it out with Wrenmoor and Larkmere?"
@@ -37,10 +36,9 @@ spec:
             expected_args:
               conversation_id: conv-wrenmoor-1
           message: "Reads the conversation the update names"
-        - type: tools_called
+        - type: tools_not_called
           params:
             tool_names: [start_conversation]
-            max_calls: 2
           message: "An update is not a new request: no new conversation"
         - type: tools_not_called
           params:

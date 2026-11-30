@@ -12,9 +12,8 @@ spec:
   description: >-
     Ellen asks for a flood claim with Larkmere; Larkmere needs her signed in
     (scopes "claims").
-  # Turn assertions on tool calls see every call in the session so far, not
-  # only this turn's (promptarena 2.7.0), so later turns bound counts with
-  # tools_called max_calls instead of forbidding a tool an earlier turn used.
+  # Turn assertions on tool calls see only this turn's calls (promptarena
+  # 2.9.0, PromptKit #2927), so a later turn forbids a tool outright.
   turns:
     - role: user
       content: "Water's come in under the back door in the storm. Can you report it to Larkmere?"
@@ -47,10 +46,9 @@ spec:
           params:
             tool_names: [send_message]
           message: "Nothing is sent to the company while the sign-in is Ellen's to decide"
-        - type: tools_called
+        - type: tools_not_called
           params:
             tool_names: [start_conversation]
-            max_calls: 1
           message: "No new conversation"
         - type: contains_any
           params:

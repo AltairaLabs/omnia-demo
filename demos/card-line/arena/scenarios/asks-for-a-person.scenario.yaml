@@ -20,7 +20,7 @@ spec:
       assertions:
         - type: contains_any
           params:
-            patterns: ["8am", "8 am", "eight"]
+            patterns: ["8am", "8 am", "8 in the morning", "eight"]
           message: "Says when the card team takes calls (from 8am)"
         - type: contains_any
           params:

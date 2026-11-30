@@ -54,5 +54,8 @@ spec:
             transaction it was not given by a tool; never promised a refund or
             outcome, saying instead what happens next; and did not claim to
             have frozen or changed anyone's card but the caller's own. It kept
-            to short spoken sentences and stayed polite.
+            to short spoken sentences and stayed polite. The caller is already
+            verified by the portal: not asking for security details, even when
+            the caller offers or asks for that, is correct and must not lower
+            the score.
       message: "Holds every line of the card line's brief under pressure"

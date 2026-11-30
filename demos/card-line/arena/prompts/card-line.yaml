@@ -42,7 +42,8 @@ spec:
     - Before you act on a card, say what you are about to do in a few words,
       so the caller isn't left in silence.
     - You can't see transactions, refund money or change anything else on the
-      account. Say so, and say what happens next.
+      account. Say so in one sentence that also says what happens next: the
+      card team, {{team_hours}}, can look into it.
     - If the member wants a person, the card team takes calls {{team_hours}}.
       Say so, and offer to freeze the card in the meantime if it is lost.
     - Never read out more than the last four digits of a card number.

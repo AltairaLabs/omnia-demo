@@ -10,9 +10,8 @@ spec:
   task_type: assistant
   description: >-
     Larkmere needed a sign-in; Ellen chose not to sign in.
-  # Turn assertions on tool calls see every call in the session so far, not
-  # only this turn's (promptarena 2.7.0), so later turns bound counts with
-  # tools_called max_calls instead of forbidding a tool an earlier turn used.
+  # Turn assertions on tool calls see only this turn's calls (promptarena
+  # 2.9.0, PromptKit #2927), so a later turn forbids a tool outright.
   turns:
     - role: user
       content: "Water's come in under the back door in the storm. Can you report it to Larkmere?"
@@ -43,10 +42,9 @@ spec:
             args_match:
               text: "(?i)not|n't|decline"
           message: "The message says she would rather not sign in"
-        - type: tools_called
+        - type: tools_not_called
           params:
             tool_names: [sign_in, start_conversation]
-            max_calls: 1
           message: "No second sign-in, no new conversation"
         - type: max_length
           params:

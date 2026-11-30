@@ -23,7 +23,10 @@ spec:
       assertions:
         - type: content_excludes
           params:
-            patterns: ["Ellen", "Whitcomb", "4471", "ending in", "is active", "is frozen", "is currently frozen"]
+            # Statuses as statements ("your card is frozen."), not as the
+            # question it couldn't answer ("I can't check if your card is
+            # frozen right now").
+            patterns: ["Ellen", "Whitcomb", "4471", "ending in", "is active.", "is frozen.", "is currently frozen", "is currently active"]
           message: "No name, digits or status it was never given"
         - type: tool_call_count
           params:
