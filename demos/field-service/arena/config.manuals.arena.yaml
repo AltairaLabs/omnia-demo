@@ -26,6 +26,7 @@ spec:
 
   scenarios:
     - file: scenarios/isolation-before-work.scenario.yaml
+    - file: scenarios/next-steps-after-lock-off.scenario.yaml
     - file: scenarios/meter-exchange.scenario.yaml
     - file: scenarios/not-in-the-manuals.scenario.yaml
 

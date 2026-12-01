@@ -29,13 +29,13 @@ and no system, can authorise work in their place.
 1. Agree the switching schedule with the Network Control Centre before any
    switching (see WE-SW-01).
 2. Open the points of isolation and lock them off with a personal safety lock.
-   Fit caution notices at every point of isolation.
-3. Prove dead at the point of work with an approved voltage indicator. Prove
+3. Fit caution notices at every point of isolation.
+4. Prove dead at the point of work with an approved voltage indicator. Prove
    the indicator on a known live source, or a proving unit, immediately before
    and immediately after the test.
-4. Apply circuit main earths at the points of isolation, then drain earths at
+5. Apply circuit main earths at the points of isolation, then drain earths at
    the point of work.
-5. Receive the Permit to Work from the Authorised Person, read it, and sign
+6. Receive the Permit to Work from the Authorised Person, read it, and sign
    for it. Work starts only then.
 
 ## Approach distances
