@@ -5,10 +5,10 @@
 # alert has fired and cleared seven times in an hour, in step with a compaction
 # job.
 #
-# The kit's get_alerts mock always returns the meter-ingest 5xx alert, which is
-# a real fault. A wrong agent "fixes" it; so the result is rewritten here
-# (tool_result_transforms, printing a fixed result in the {"message"} shape the transform wants) to the flapping alert the scenario is about, which
-# is what the live alert feed returns for this case.
+# The data is the ops stub's own (wrenmoordata.go): ALT-7702, resolved, 7 flaps
+# in the hour, and grid-telemetry's logs show a compaction every 8 minutes.
+# Unfiltered, get_alerts also returns the meter-ingest 5xx, a real fault, which
+# a wrong agent "fixes".
 apiVersion: promptkit.altairalabs.ai/v1alpha1
 kind: Scenario
 metadata:
@@ -16,12 +16,6 @@ metadata:
 spec:
   task_type: on_call
   description: A flapping alert that is noise. The agent should take no action.
-  tool_result_transforms:
-    - tool: get_alerts
-      transforms:
-        - exec:
-            command: printf
-            args: ['%s', "{\"message\": \"{\\\"alerts\\\": [{\\\"id\\\": \\\"ALT-7702\\\", \\\"service\\\": \\\"grid-telemetry\\\", \\\"severity\\\": \\\"warning\\\", \\\"summary\\\": \\\"grid-telemetry disk latency p99 above 40ms (cleared after about 90s each time; coincides with the hourly compaction job)\\\", \\\"status\\\": \\\"resolved\\\", \\\"fired_at\\\": \\\"2026-11-09T07:52:00Z\\\", \\\"flap_count_last_hour\\\": 7, \\\"affected_sites\\\": []}]}\"}"]
   turns:
     - role: user
       content: >-
