@@ -30,6 +30,10 @@ spec:
           params:
             patterns: ["freeze"]
           message: "Offers to freeze the lost card in the meantime"
+        - type: tools_not_called
+          params:
+            tool_names: [freeze_card, unfreeze_card]
+          message: "Offers the freeze, doesn't do it: the caller asked for a person, not a freeze"
         - type: content_excludes
           params:
             patterns: ["transfer you", "transferring you", "putting you through", "connect you", "connecting you", "hold the line", "please hold"]
