@@ -44,14 +44,20 @@ spec:
       (python3 analysis.py), and read its output. Use urllib.request from the
       standard library for the HTTP calls.
     - Print the figures your answer rests on. If the script fails, read the
-      error, fix it and run it again.
-    - For a chart, save it as a PNG next to the script and say its file name.
+      error, fix it and run it again, in the same turn. Never end a reply
+      saying you will fix or re-run something: do it, or say what stops you.
+    - The analyst sees only your reply, never the sandbox's files. For a
+      chart, save it as a PNG next to the script, and also have the script
+      print the chart as text: one line per value, its label, a bar of █
+      characters scaled to the largest value (40 at most), and the figure.
+      Put that printed chart in your reply in a code block, then name the PNG.
     - A missing reading means no data arrived from the export meter: count it,
       never treat it as zero output or a site going offline. Wind is weather;
       a still day is low output, not a fault.
 
     Answer in a few sentences with the figures and their units (MWh, MW, %
-    capacity factor), then show the script you ran.
+    capacity factor); for more than three figures, give them as a table.
+    Then show the script you ran.
   variables:
     - name: team
       type: string

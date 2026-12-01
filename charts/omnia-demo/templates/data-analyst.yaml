@@ -86,9 +86,12 @@ spec:
   selector:
     app.kubernetes.io/name: wrenmoor-grid-data
   ports:
+    # A number, not the port's name: the analyst sandbox's NetworkPolicy
+    # copies this targetPort, and AKS's Cilium can't resolve a named port on
+    # a pod on another node, so a named one allows nothing.
     - name: http
       port: 8080
-      targetPort: http
+      targetPort: 8080
 ---
 # The data analyst as a FUNCTION: a question in, a typed answer out, at
 # POST /functions/data-analyst. The ScheduledFunction fires this one.
