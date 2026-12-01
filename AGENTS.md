@@ -60,6 +60,29 @@ docs/stand-ins.md and in a comment where it is built:
 
 A shortcut nobody wrote down reads as working architecture to the next person.
 
+## A kit pass is not a working demo
+
+A PromptArena kit tests the agent against the tools it is given. If those
+tools answer differently from the live demo, the kit tests a world the agent
+never meets on stage. The incident agent's mocks answered every question with
+meter-ingest's incident; the agent went off and rolled back a service nobody
+asked about, and the kit called it chance.
+
+- **Test against the real stand-in, not a copy of its data.** Where a demo's
+  tools are served by a stub in this repo, the kit's real runs call that stub
+  (see demos/incident-agent/arena/config.test.arena.yaml and
+  hack/arena-with-ops-stub.sh). A scenario that overrides a tool's result to
+  get the right data is a stand-in bug: fix the stand-in.
+- **A scenario that fails sometimes has a defect.** Repeat it (`--repeat 5`)
+  and read the failing runs before calling anything flaky. An audience meets
+  a one-in-five failure.
+- **Assert what a person sees.** "The reply names the chart file" passed while
+  nobody could see the chart. Write each runbook's success from the audience's
+  side.
+- **Run `make smoke` after every deploy.** It drives the runbook beats through
+  the real Console and checks the logs that prove the mechanism; it catches
+  what no kit can (a sandbox that can't write, a NetworkPolicy that blocks).
+
 ## Other rules
 
 - Keep this repo public-safe (see CONTRIBUTING.md): synthetic data only, no

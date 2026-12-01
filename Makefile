@@ -235,6 +235,34 @@ build-loop-reset:
 builder:
 	@deploy/azure/builder.sh $(BUILDER_TENANT) $(BUILDER_PROVIDER)
 
+# The live smoke test (smoke/): each demo's runbook beats, driven through the
+# real dashboard Console in a browser and checked on what a person would see,
+# plus the policy and stub logs that prove the mechanism. Run it after every
+# deploy; a kit pass says the agent behaves, this says the demo works.
+#
+#   make smoke-login                      sign in once (you, in a real browser)
+#   make smoke                            every demo with a smoke test
+#   make smoke SMOKE_ARGS=incident-agent  just one
+DASHBOARD_HOST ?= $(or $(shell yq e '.dashboardHost | select(. != null)' $(SITE) 2>/dev/null),$(error dashboardHost not found in $(SITE)))
+SMOKE_ARGS     ?=
+.PHONY: smoke smoke-login smoke-deps arena-incident
+
+smoke-deps:
+	@test -d smoke/node_modules || npm --prefix smoke ci
+
+smoke-login: smoke-deps
+	@cd smoke && SMOKE_BASE_URL=https://$(DASHBOARD_HOST) node login.mjs
+
+smoke: smoke-deps
+	@cd smoke && SMOKE_BASE_URL=https://$(DASHBOARD_HOST) KUBE_CONTEXT=$(KUBE_CONTEXT) npx playwright test $(SMOKE_ARGS)
+
+# The incident agent's kit against the real ops stub, a fresh stub per run.
+# REPEAT runs each scenario that many times; any failure fails. Needs
+# OPENAI_API_KEY.
+REPEAT ?= 1
+arena-incident:
+	@hack/arena-with-ops-stub.sh demos/incident-agent/arena/config.test.arena.yaml --repeat $(REPEAT)
+
 # Every tenant must render with the profile and the site's values, so lint needs a
 # site file: make lint SITE=deploy/azure/testdata/site-full.yaml
 LINT_VALUES := out/lint-site-values.yaml

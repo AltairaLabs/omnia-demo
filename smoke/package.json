@@ -1,0 +1,12 @@
+{
+  "name": "omnia-demo-smoke",
+  "private": true,
+  "description": "Live smoke test: drives each demo's runbook beats through the real dashboard Console, as a person would.",
+  "scripts": {
+    "login": "node login.mjs",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.1"
+  }
+}
