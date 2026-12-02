@@ -268,7 +268,8 @@ func TestMemoryStartsARunWhenTheCronJobExists(t *testing.T) {
 func TestMemoryNoJobWhenTheCronJobIsAbsent(t *testing.T) {
 	fx := memFixtures()
 	fx["*storage_blob_show*_-n_a.md_*"] = "stale"
-	env := memEnv(memDocs(t), map[string]string{"FAKE_FAIL": "kubectl*get cronjob*"})
+	env := memEnv(memDocs(t), map[string]string{"FAKE_FAIL": "kubectl*get cronjob*",
+		"FAKE_FAIL_MSG": `Error from server (NotFound): cronjobs.batch "memory-ingest" not found`})
 	log, out, err := runScript(t, memScript, env, fx)
 	if err != nil {
 		t.Fatal(err, out)
@@ -279,6 +280,21 @@ func TestMemoryNoJobWhenTheCronJobIsAbsent(t *testing.T) {
 	}
 	if !strings.Contains(out, "make demos first") {
 		t.Errorf("should say the CronJob is not installed: %q", out)
+	}
+}
+
+// A stopped or unreachable cluster is not a missing CronJob.
+func TestMemoryStopsWhenTheClusterDoesNotAnswer(t *testing.T) {
+	fx := memFixtures()
+	fx["*storage_blob_show*_-n_a.md_*"] = "stale"
+	env := memEnv(memDocs(t), map[string]string{"FAKE_FAIL": "kubectl*get cronjob*",
+		"FAKE_FAIL_MSG": "Unable to connect to the server: dial tcp: lookup example: no such host"})
+	log, out, err := runScript(t, memScript, env, fx)
+	if exitCode(err) != 1 || !strings.Contains(out, "Unable to connect") {
+		t.Fatalf("want exit 1 showing the error, got %v (%s)", err, out)
+	}
+	if strings.Contains(out, "make demos first") || count(log, "create job") != 0 {
+		t.Errorf("must not report the CronJob as missing: %s", out)
 	}
 }
 

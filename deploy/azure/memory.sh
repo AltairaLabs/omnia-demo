@@ -200,9 +200,17 @@ done
 # plane, and a Job started now would fail with 403: wait for a re-run instead.
 for ((i = 0; i < ${#tenants[@]}; i++)); do
   t="${tenants[$i]}"
-  if ! "${KUBECTL[@]}" -n "$t" get cronjob memory-ingest -o name >/dev/null 2>&1; then
-    echo "memory-ingest is not installed in $t yet (make demos first, then re-run make azure-memory)"
-    continue
+  # Only NotFound means "not installed"; an unreachable or stopped cluster
+  # must say so, not send you off to run make demos.
+  if ! "${KUBECTL[@]}" -n "$t" get cronjob memory-ingest -o name >/dev/null 2>"$errf"; then
+    err="$(cat "$errf")"
+    if is_not_found "$err"; then
+      echo "memory-ingest is not installed in $t yet (make demos first, then re-run make azure-memory)"
+      continue
+    fi
+    echo "looking up the memory-ingest CronJob in $t failed: $err" >&2
+    echo "the documents are uploaded; re-run make azure-memory once the cluster answers, to start ingest" >&2
+    exit 1
   fi
   jobs="$("${KUBECTL[@]}" -n "$t" get jobs \
     -o jsonpath='{range .items[*]}{.metadata.name}{" "}{range .metadata.ownerReferences[*]}{.kind}/{.name}{" "}{end}{"\n"}{end}' 2>/dev/null || true)"
