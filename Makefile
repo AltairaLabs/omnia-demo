@@ -61,7 +61,7 @@ IMAGES := \
   omnia-demo-sites,.,services/demo-sites/Dockerfile \
   omnia-demo-analyst-sandbox,services/analyst-sandbox,services/analyst-sandbox/Dockerfile
 
-.PHONY: demos builder lint images azure-tenant azure-tenant-remove azure-identity azure-poppy azure-memory omnia-values
+.PHONY: demos builder lint images azure-tenant azure-tenant-remove azure-identity azure-poppy azure-storage azure-memory omnia-values
 
 # A tenant's Azure side on your own Omnia install, described by
 # deploy/azure/site.yaml (see site.example.yaml). DRY_RUN=1 prints every write.
@@ -89,6 +89,13 @@ azure-identity:
 # tenant whose profile uses it. Prints the vault URL for the profiles.
 azure-poppy:
 	@deploy/azure/poppy.sh
+
+# The storage account for institutional memory (created when missing: Entra ID
+# only, no public access) and Storage Blob Data Contributor on it for you, so
+# that azure-memory can write. Run once, before azure-memory. If you cannot
+# assign roles there, it prints the grants for someone who can.
+azure-storage:
+	@deploy/azure/storage.sh
 
 # Institutional memory's Azure side: a private Blob container per memory tenant,
 # its documents from memory-documents/<tenant>/ (only changed files upload; files

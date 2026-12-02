@@ -179,12 +179,16 @@ guardrail:
 
 # Optional: remove the whole block to run the demos without institutional
 # memory. Larkmere's and Wrenmoor's documents live in a private Blob container
-# per tenant, <tenant>-documents, in a storage account you bring.
+# per tenant, <tenant>-documents, in one storage account. `make azure-storage`
+# creates it if it does not exist yet.
 memory:
-  # Name of that storage account (Blob; public access off).
+  # Name of that storage account: globally unique, 3-24 lowercase letters and
+  # digits. An existing account is used as it is (keep public access off).
   storageAccount: stexampledocs
-  # Resource group of that storage account.
+  # Resource group of that storage account (it must exist).
   resourceGroup: rg-example
+  # Optional: region for a new account. Default: the resource group's.
+  # location: uksouth
 
 # Optional: needed only for `make images`.
 images:

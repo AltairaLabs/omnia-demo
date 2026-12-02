@@ -25,7 +25,7 @@ Your install, ready before the first command:
 | External Secrets, if the Postgres password lives in a vault | otherwise a plain Secret holds it. With External Secrets, the databases Job still reads a Secret `omnia-db-admin` (key `PGPASSWORD`) in the Omnia namespace, which you create (see below) | `postgres.adminPassword` |
 | A ClusterSecretStore holding an AI gateway key (optional) | the scope guardrail on Larkmere's member assistant. Without it the guardrail is off | `guardrail.*` |
 | NFS storage account (optional) | a shared content volume per tenant | `nfs.*` |
-| A Blob storage account (optional, you bring it) | one private container per tenant, `<tenant>-documents`, holding the company's documents for institutional memory. Without it, memory is off for every tenant | `memory.*` |
+| A resource group for a Blob storage account (optional) | `make azure-storage` creates the account in it (or uses one you already have): one private container per tenant, `<tenant>-documents`, holding the company's documents for institutional memory. Without a `memory` block, memory is off for every tenant | `memory.*` |
 | An ACR (optional, you bring it) | `make images` builds the demo images into it | `images.*` |
 
 On your machine: `az`, `kubectl`, `helm`, `jq` and mikefarah `yq` v4, signed in
@@ -43,6 +43,7 @@ ServiceAccounts they name and each AgentRuntime's `<name>-facade`.
 | `azure-tenant` | `az identity create` in `identityResourceGroup`; `az role assignment create` of `Cognitive Services OpenAI User` on the Foundry (and speech) account | Managed Identity Contributor on the resource group; Role Based Access Control Administrator on the Foundry and speech accounts (conditioned to assign only `Cognitive Services OpenAI User` if you like) |
 | `azure-identity` | `az aks show` (reads the OIDC issuer); `az identity federated-credential list/create/delete` | Reader on the cluster; Managed Identity Contributor on the identity resource group |
 | `azure-poppy` | `az network dns record-set a show/add-record/delete` in the zone (its subscription is `dns.subscription`); `az network public-ip show` if you name a public IP (in `dns.gatewayPublicIP.subscription` if set); `az keyvault show`; `az rest --method put` of the Key Vault key `omnia-connections` through ARM; `az role assignment create` of `Key Vault Crypto User` on that key | DNS Zone Contributor on the zone; Reader on the vault, the public IP and the identity resource group (it reads each tenant identity's principal); Key Vault Contributor on the vault; Role Based Access Control Administrator on the key (conditioned to assign only `Key Vault Crypto User` if you like) |
+| `azure-storage` | `az storage account show/create`; `az group show` (the region); `az account show`, `az ad signed-in-user show` or `az ad sp show` (who you are); `az role assignment list/create` of `Storage Blob Data Contributor` on the account, for you | Contributor on the resource group (to create the account); Owner, User Access Administrator or Role Based Access Control Administrator on the account (to grant yourself the data role). Without the latter it stops and prints the grants (this data role, and the conditioned Role Based Access Control Administrator `azure-memory` needs) for someone who has it |
 | `azure-memory` | `az storage container/blob ...` with `--auth-mode login` (data plane); `az role assignment create` of `Storage Blob Data Reader` on one container; `az storage account show`, `az identity show` | Storage Blob Data Contributor on the storage account (a control-plane Owner or Contributor is not enough: the data plane needs its own role); Role Based Access Control Administrator on the account, conditioned to assign only `Storage Blob Data Reader`; Reader on the account and on the identity resource group |
 | `images` | `az acr build` | Container Registry Tasks Contributor on the registry |
 
@@ -80,8 +81,13 @@ Jobs, so the context needs rights to do that and to read AgentRuntimes.
    to use it. It reads each Poppy tenant's identity, which `make demos` made,
    so it comes after it; the DNS records and the key are not needed for the
    helm install. It is safe to run again.
-8. **`make azure-memory`** (optional; needs the `memory` block in `site.yaml`,
-   and `make demos` first, which installs the CronJob). For each tenant whose
+8. **`make azure-storage`** (optional; needs the `memory` block in `site.yaml`)
+   creates the storage account if it does not exist (Entra ID only: shared key
+   access and public blob access off) and grants you `Storage Blob Data
+   Contributor` on it, which `make azure-memory` needs to write documents. Run
+   it once; give a new grant a few minutes before the next step.
+9. **`make azure-memory`** (optional; needs the `memory` block in `site.yaml`,
+   `make azure-storage`, and `make demos` first, which installs the CronJob). For each tenant whose
    profile sets `memory.enabled`, it creates the private container
    `<tenant>-documents` in `memory.storageAccount`, uploads
    `memory-documents/<tenant>/` (subfolders become blob folders; only files
