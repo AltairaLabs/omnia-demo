@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/AltairaLabs/omnia-demo/deploy/scripttest"
+
+	"gopkg.in/yaml.v3"
 )
 
 var demoTenants = []string{"larkmere-mutual", "wrenmoor-energy", "ellens-assistant", "halvern-partners", "halvern-research"}
@@ -134,7 +136,7 @@ const builderScript = `export SITE="$PWD/testdata/${SITEFILE}"; bash ./builder.s
 `
 
 func builderFixtures() map[string]string {
-	return identityFixtures("", "", "cid-1")
+	return identityFixtures("", "")
 }
 
 func TestBuilderUsesSiteChart(t *testing.T) {
@@ -166,8 +168,10 @@ func TestBuilderUsesSiteChart(t *testing.T) {
 			t.Errorf("helm call lacks %q: %s", s, log[0])
 		}
 	}
-	// identity.sh follows: it creates the builder's facade credential.
-	if count(log[1:], "federated-credential create", "--subject system:serviceaccount:larkmere-mutual:arena-worker") != 1 {
+	// identity.sh follows: the builder's agent runs on the workspace's cloud
+	// identity, so it is the one subject federated, and no facade.
+	if count(log[1:], "federated-credential create", "--subject system:serviceaccount:larkmere-mutual:omnia-identity-models ") != 1 ||
+		count(log, "facade") != 0 {
 		t.Errorf("identity did not run after the install: %v", log)
 	}
 }
@@ -195,13 +199,15 @@ func TestBuilderNeedsChart(t *testing.T) {
 
 func demosFixtures() map[string]string {
 	fx := map[string]string{}
+	for k, v := range identityFixtures("", "") {
+		fx[k] = v
+	}
 	for k, v := range tenantExistingFixtures {
 		fx[k] = v
 	}
+	fx["*cloudIdentity*"] = "azure:\n  clientID: cid-1\n  tenantID: tenant-1\n"
 	fx["*nativeIdentity*"] = "podLabels:\n  azure.workload.identity/use: \"true\"\nserviceAccountAnnotations:\n" +
 		"  azure.workload.identity/client-id: cid-1\n  azure.workload.identity/tenant-id: tenant-1\n"
-	fx["*get_agentruntime*"] = ""
-	fx["*get_sa*"] = "cid-1"
 	return fx
 }
 
@@ -209,6 +215,9 @@ const demosScript = `export SITE="$PWD/testdata/${SITEFILE}"; export CHART=../..
 bash ./demos.sh ${TENANT}
 `
 
+// The workspace's identity in the cloud first (tenant.sh), its federation and
+// the removal of the legacy credentials (identity.sh), then the chart, which
+// moves the agents onto the Workspace cloud identity. Nothing runs after it.
 func TestDemosOrder(t *testing.T) {
 	log, out, err := scripttest.Run(t, demosScript, tenantEnv("site-full.yaml", nil), demosFixtures())
 	if err != nil {
@@ -224,23 +233,120 @@ func TestDemosOrder(t *testing.T) {
 		return -1
 	}
 	tenantAt := idx("helm", "upgrade --install workspace-larkmere-mutual")
-	cmAt := idx("kubectl", "get configmap omnia-workspace", "nativeIdentity")
-	demoAt := idx("helm", "upgrade --install larkmere-mutual ", "-n larkmere-mutual")
+	cmAt := idx("kubectl", "get configmap omnia-workspace", "cloudIdentity")
 	idAt := idx("federated-credential create")
-	if tenantAt < 0 || cmAt < 0 || demoAt < 0 || idAt < 0 || !(tenantAt < cmAt && cmAt < demoAt && demoAt < idAt) {
-		t.Fatalf("order tenant=%d configmap=%d demo=%d identity=%d: %v", tenantAt, cmAt, demoAt, idAt, log)
+	demoAt := idx("helm", "upgrade --install larkmere-mutual ", "-n larkmere-mutual")
+	if tenantAt < 0 || cmAt < 0 || demoAt < 0 || idAt < 0 || !(tenantAt < cmAt && cmAt < idAt && idAt < demoAt) {
+		t.Fatalf("order tenant=%d configmap=%d identity=%d demo=%d: %v", tenantAt, cmAt, idAt, demoAt, log)
 	}
-	for _, s := range []string{"profiles/common.yaml", "profiles/larkmere-mutual.yaml",
-		"--set namespace=larkmere-mutual",
-		"--set-string workspace.runtimeIdentity.serviceAccountAnnotations.azure\\.workload\\.identity/client-id=cid-1",
-		"--set-string workspace.runtimeIdentity.serviceAccountAnnotations.azure\\.workload\\.identity/tenant-id=tenant-1",
-		"--wait --timeout 10m"} {
+	if demoAt != len(log)-1 {
+		t.Errorf("nothing runs after the chart: %v", log[demoAt+1:])
+	}
+	for _, s := range append([]string{"profiles/common.yaml", "profiles/larkmere-mutual.yaml",
+		"--set namespace=larkmere-mutual", "--wait --timeout 10m"}, demosIdentitySets...) {
 		if !strings.Contains(log[demoAt], s) {
 			t.Errorf("demo install lacks %q: %s", s, log[demoAt])
 		}
 	}
+	if strings.Contains(log[demoAt], "runtimeIdentity") {
+		t.Errorf("agents keep native identity: %s", log[demoAt])
+	}
 	if n := strings.Count(log[demoAt], " -f "); n != 3 {
 		t.Errorf("want 3 -f (common, tenant, site overlay), got %d: %s", n, log[demoAt])
+	}
+}
+
+// What demos.sh passes from the ConfigMap: the cloud identity's ids, and the
+// native identity of the two pods that keep it (privacy-api for the Key Vault
+// key, the ingest CronJob for Blob).
+var demosIdentitySets = []string{
+	"--set-string workspace.cloudIdentity.azure.tenantID=tenant-1",
+	"--set-string workspace.cloudIdentity.azure.clientID=cid-1",
+	`--set-string workspace.privacyIdentity.serviceAccountAnnotations.azure\.workload\.identity/client-id=cid-1`,
+	`--set-string workspace.privacyIdentity.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=tenant-1`,
+	`--set-string workspace.privacyIdentity.podLabels.azure\.workload\.identity/use=true`,
+	`--set-string memory.serviceAccountAnnotations.azure\.workload\.identity/client-id=cid-1`,
+	`--set-string memory.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=tenant-1`,
+	`--set-string memory.podLabels.azure\.workload\.identity/use=true`,
+}
+
+func TestDemosNeedsCloudIdentity(t *testing.T) {
+	fx := demosFixtures()
+	fx["*cloudIdentity*"] = ""
+	log, out, err := scripttest.Run(t, demosScript, tenantEnv("site-full.yaml", nil), fx)
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "cloudIdentity") {
+		t.Errorf("want exit 1 naming cloudIdentity, got %v %q", err, out)
+	}
+	if count(log, "federated-credential") != 0 || count(log, "upgrade --install larkmere-mutual ") != 0 {
+		t.Errorf("federated or installed without the ids: %v", log)
+	}
+}
+
+// Every tenant's agents, arena workers, eval worker and memory-api run on the
+// Workspace cloud identity `models`: the Workspace declares it as the default,
+// and nothing in the render but the privacy-api override and the ingest
+// CronJob carries native workload identity (Omnia refuses a cloud identity to
+// a workload that has native identity on the same cloud).
+func TestEveryTenantDeclaresModelsIdentity(t *testing.T) {
+	if _, err := exec.LookPath("helm"); err != nil {
+		t.Skip("helm not installed")
+	}
+	root, _ := filepath.Abs("../..")
+	native := map[string]bool{"ServiceAccount/privacy-identity": true, "ServiceAccount/memory-ingest": true, "CronJob/memory-ingest": true}
+	for _, tenant := range demoTenants {
+		d := decodeDocs(t, lintRender(t, root, tenant))
+		ws := d["Workspace/"+tenant]
+		if ws == nil {
+			t.Fatalf("%s: no Workspace; got %v", tenant, keysOf(d))
+		}
+		ids, _ := at(ws, "spec", "cloudIdentities").([]any)
+		if len(ids) != 1 || at(ids, 0, "name") != "models" ||
+			at(ids, 0, "azure", "tenantID") != "lint" || at(ids, 0, "azure", "clientID") != "lint" {
+			t.Errorf("%s: cloudIdentities = %v", tenant, ids)
+		}
+		if got := at(ws, "spec", "defaultCloudIdentity"); got != "models" {
+			t.Errorf("%s: defaultCloudIdentity = %v", tenant, got)
+		}
+		if rt, _ := yaml.Marshal(at(ws, "spec", "runtime")); strings.Contains(string(rt), "azure.workload.identity") {
+			t.Errorf("%s: spec.runtime has native identity:\n%s", tenant, rt)
+		}
+		if pv, ok := at(ws, "spec", "privacy").(map[string]any); ok {
+			delete(pv, "podOverrides")
+		}
+		for key, doc := range d {
+			if native[key] {
+				continue
+			}
+			if b, _ := yaml.Marshal(doc); strings.Contains(string(b), "azure.workload.identity") {
+				t.Errorf("%s: %s carries native workload identity:\n%s", tenant, key, b)
+			}
+		}
+	}
+}
+
+// privacy-api keeps native identity for the Key Vault key (Omnia #4466) where
+// the tenant seals tokens under it, and only there.
+func TestPrivacyKeepsNativeIdentity(t *testing.T) {
+	if _, err := exec.LookPath("helm"); err != nil {
+		t.Skip("helm not installed")
+	}
+	root, _ := filepath.Abs("../..")
+	d := decodeDocs(t, lintRender(t, root, "larkmere-mutual"))
+	po := at(d["Workspace/larkmere-mutual"], "spec", "privacy", "podOverrides")
+	if at(po, "serviceAccountName") != "privacy-identity" || at(po, "labels", "azure.workload.identity/use") != "true" {
+		t.Errorf("privacy podOverrides = %v", po)
+	}
+	sa := d["ServiceAccount/privacy-identity"]
+	if at(sa, "metadata", "annotations", "azure.workload.identity/client-id") != "lint" ||
+		at(sa, "metadata", "annotations", "azure.workload.identity/tenant-id") != "lint" {
+		t.Errorf("privacy-identity SA = %v", sa)
+	}
+	d = decodeDocs(t, lintRender(t, root, "halvern-research"))
+	if po := at(d["Workspace/halvern-research"], "spec", "privacy", "podOverrides"); po != nil {
+		t.Errorf("halvern-research has no Key Vault key, yet privacy podOverrides = %v", po)
+	}
+	if _, ok := d["ServiceAccount/privacy-identity"]; ok {
+		t.Error("halvern-research renders privacy-identity")
 	}
 }
 

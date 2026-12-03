@@ -82,22 +82,17 @@ func TestMakeNeutralTargetsNeedNoCloudBlock(t *testing.T) {
 	}
 }
 
-func TestMakeBuildLoopResetChecksCloudFirst(t *testing.T) {
+// The agents run on the Workspace cloud identity, so a deleted agent leaves no
+// cloud trust behind: build-loop-reset is cluster work only, on any cloud.
+func TestMakeBuildLoopResetHasNoIdentityStep(t *testing.T) {
 	out, err := runMake(t, "..", "-n", "build-loop-reset", "SITE=deploy/testdata/site-aws.yaml")
 	if err != nil {
 		t.Fatal(err, out)
 	}
-	// make -n prints the recipe; the cloud check must precede the first write.
-	check := strings.Index(out, "no deploy/aws/identity.sh")
-	del := strings.Index(out, " delete ")
-	if check < 0 || del < 0 || check > del {
-		t.Errorf("identity check must come before the first delete: %q", out)
+	if strings.Contains(out, "identity") {
+		t.Errorf("build-loop-reset still runs an identity step: %q", out)
 	}
-	out, err = runMake(t, "..", "build-loop-reset", "SITE=deploy/testdata/site-aws.yaml")
-	if err == nil || !strings.Contains(out, "identity is not available on cloud aws (no deploy/aws/identity.sh)") {
-		t.Errorf("want the dispatch error, got %v %q", err, out)
-	}
-	if strings.Contains(out, "deleting") {
-		t.Errorf("something was deleted before the check: %q", out)
+	if !strings.Contains(out, "--context ctx-a") || !strings.Contains(out, "delete agentruntime") {
+		t.Errorf("build-loop-reset recipe: %q", out)
 	}
 }

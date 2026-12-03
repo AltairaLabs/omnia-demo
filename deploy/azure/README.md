@@ -16,7 +16,7 @@ Your install, ready before the first command:
 
 | Need | Used for | `site.yaml` |
 | --- | --- | --- |
-| Omnia on AKS, with the OIDC issuer and workload identity on | each agent runs as the tenant's managed identity, federated to its ServiceAccount | `aks.*`, `omnia.*` |
+| Omnia on AKS, with the OIDC issuer and workload identity on | each agent, arena worker, eval worker and memory-api runs as the tenant's managed identity through the Workspace cloud identity `models` (one federated subject, `omnia-identity-models`); privacy-api and the ingest CronJob keep native workload identity | `aks.*`, `omnia.*` |
 | A Postgres Flexible Server | each tenant gets sessions, memory and consent databases | `postgres.*` |
 | An Azure AI Foundry account (and optionally a speech account) | the tenant identity is granted `Cognitive Services OpenAI User` on it; each role in `models` (deployment names) becomes a Provider | `foundry.*`, `voice.*`, `models` |
 | An Azure DNS zone | A records for the Poppy hosts (`larkmere.<zone>`, `auth.larkmere.<zone>`, `assistant.<zone>`, ...) | `dns.*`, `dashboardHost` |
@@ -36,12 +36,15 @@ every `az` call names its subscription, so nothing depends on what is current.
 ## The rights you need
 
 The scripts act as you. Nothing is granted to anyone but the identities and
-ServiceAccounts they name and each AgentRuntime's `<name>-facade`.
+ServiceAccounts they name. A tenant's identity trusts at most three subjects in
+its namespace: `omnia-identity-models` (the Workspace cloud identity, minted by
+the operator for entitled workloads only), `privacy-<tenant>` where the tenant
+uses the Key Vault key, and `memory-ingest` where memory is on.
 
 | Step | Azure calls | Right |
 | --- | --- | --- |
 | `azure-tenant` | `az identity create` in `identityResourceGroup`; `az role assignment create` of `Cognitive Services OpenAI User` on the Foundry (and speech) account | Managed Identity Contributor on the resource group; Role Based Access Control Administrator on the Foundry and speech accounts (conditioned to assign only `Cognitive Services OpenAI User` if you like) |
-| `azure-identity` | `az aks show` (reads the OIDC issuer); `az identity federated-credential list/create/delete` | Reader on the cluster; Managed Identity Contributor on the identity resource group |
+| `demos`, `builder` (`identity.sh`) | `az aks show` (reads the OIDC issuer); `az identity federated-credential list/create/delete` | Reader on the cluster; Managed Identity Contributor on the identity resource group |
 | `azure-poppy` | `az network dns record-set a show/add-record/delete` in the zone (its subscription is `dns.subscription`); `az network public-ip show` if you name a public IP (in `dns.gatewayPublicIP.subscription` if set); `az keyvault show`; `az rest --method put` of the Key Vault key `omnia-connections` through ARM; `az role assignment create` of `Key Vault Crypto User` on that key | DNS Zone Contributor on the zone; Reader on the vault, the public IP and the identity resource group (it reads each tenant identity's principal); Key Vault Contributor on the vault; Role Based Access Control Administrator on the key (conditioned to assign only `Key Vault Crypto User` if you like) |
 | `azure-storage` | `az storage account show/create`; `az group show` (the region); `az account show`, `az ad signed-in-user show` or `az ad sp show` (who you are); `az role assignment list/create` of `Storage Blob Data Contributor` on the account, for you | Contributor on the resource group (to create the account); Owner, User Access Administrator or Role Based Access Control Administrator on the account (to grant yourself the data role). Without the latter it stops and prints the grants (this data role, and the conditioned Role Based Access Control Administrator `azure-memory` needs) for someone who has it |
 | `azure-memory` | `az storage container/blob ...` with `--auth-mode login` (data plane); `az role assignment create` of `Storage Blob Data Reader` on one container; `az storage account show`, `az identity show` | Storage Blob Data Contributor on the storage account (a control-plane Owner or Contributor is not enough: the data plane needs its own role); Role Based Access Control Administrator on the account, conditioned to assign only `Storage Blob Data Reader`; Reader on the account and on the identity resource group |
@@ -75,8 +78,9 @@ Jobs, so the context needs rights to do that and to read AgentRuntimes.
 5. **`make images`** builds the demo images into your registry and writes
    `.images.env`. Skip it only if you pin published images in the profiles.
    Nothing is published from this repository.
-6. **`make demos`** installs every tenant: its Azure side, the chart, then
-   federation of its agents. `make demos TENANTS=larkmere-mutual` does one.
+6. **`make demos`** installs every tenant: its Azure side, the federation of
+   its identity (`identity.sh`), then the chart. `make demos
+   TENANTS=larkmere-mutual` does one.
 7. **`make azure-poppy`** makes the DNS records, the Key Vault key and the right
    to use it. It reads each Poppy tenant's identity, which `make demos` made,
    so it comes after it; the DNS records and the key are not needed for the
@@ -137,11 +141,11 @@ fixture site file, with no cluster.
 
 ## Day two
 
-- **After adding an agent**, run `make azure-identity WS=<tenant>`. Each agent
-  runs as its own `<name>-facade` ServiceAccount and AKS takes no wildcard
-  subject, so a new agent has no cloud access until it is federated (an
-  `AADSTS700213` in its pod log). It also removes credentials of agents that
-  are gone. An identity holds at most 20 credentials.
+- **A new agent needs nothing.** Every agent, including one made at run time
+  (Try it, a Dreaming replay, a deploy through the API), runs on the Workspace
+  cloud identity `models`, whose one subject `identity.sh` federated. It also
+  deletes the per-agent and per-workload credentials of an older install
+  (before it creates any: an identity holds at most 20).
 - **`make azure-tenant-remove WS=<tenant>`** uninstalls the workspace release.
   Its databases, volume content and identity stay.
 - **`DRY_RUN=1`** before any target prints each write as `DRY_RUN: <command>`

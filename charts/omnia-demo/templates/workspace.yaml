@@ -27,16 +27,17 @@ spec:
   {{- $rid := .Values.workspace.runtimeIdentity }}
   {{- $ci := .Values.workspace.cloudIdentity }}
   {{- if $ci.enabled }}
-  {{- $ann := $rid.serviceAccountAnnotations | default dict }}
-  # Workspace cloud identities (Omnia #4052): the workspace's managed identity,
-  # federated once for omnia-identity-<name>, and every agent's default,
-  # including agents made at run time (Try it, Dreaming replays). An agent may
-  # not also have native identity on Azure, so spec.runtime carries none.
+  {{- $az := $ci.azure | default dict }}
+  # Workspace cloud identities (Omnia #4052, #4460): the workspace's identity,
+  # federated once for omnia-identity-<name>, and the default of every agent
+  # (those made at run time, such as Try it and Dreaming replays, too), the
+  # arena workers, the eval worker and memory-api. None of them may also have
+  # native identity on the cloud, so spec.runtime carries none.
   cloudIdentities:
     - name: {{ $ci.name }}
       azure:
-        tenantID: {{ required "workspace.cloudIdentity needs the identity's tenant id (runtimeIdentity.serviceAccountAnnotations azure.workload.identity/tenant-id)" (index $ann "azure.workload.identity/tenant-id") | quote }}
-        clientID: {{ required "workspace.cloudIdentity needs the identity's client id (runtimeIdentity.serviceAccountAnnotations azure.workload.identity/client-id)" (index $ann "azure.workload.identity/client-id") | quote }}
+        tenantID: {{ required "workspace.cloudIdentity.azure.tenantID (the identity's tenant id; make demos sets it from the omnia-workspace ConfigMap)" $az.tenantID | quote }}
+        clientID: {{ required "workspace.cloudIdentity.azure.clientID (the identity's client id; make demos sets it from the omnia-workspace ConfigMap)" $az.clientID | quote }}
   defaultCloudIdentity: {{ $ci.name }}
   {{- else if or $rsa.name $rid.serviceAccountAnnotations $rid.podLabels }}
   # Workload identity for every agent in the workspace, including ones
@@ -72,9 +73,15 @@ spec:
     {{- end }}
     {{- /* The card-support canary needs the eval worker, which a pack with no
            evals of its own (card support 1.0.0) does not bring up. It runs as
-           the canary's ServiceAccount, with workload identity for the judge. */}}
+           the canary's ServiceAccount; its judge takes the Workspace cloud
+           identity, so it gets no native identity label (with cloudIdentity
+           off, the runtime identity's). */}}
     {{- if and $.Values.piiChat.enabled $.Values.piiChat.canary.enabled (eq $s.name $.Values.workspace.serviceGroup) (not $s.evalWorker) }}
-    {{- $_ := set $s "evalWorker" (dict "enabled" true "podOverrides" (dict "serviceAccountName" $.Values.piiChat.canary.evalWorkerServiceAccount "labels" ($.Values.workspace.runtimeIdentity.podLabels | default dict))) }}
+    {{- $po := dict "serviceAccountName" $.Values.piiChat.canary.evalWorkerServiceAccount }}
+    {{- if not $.Values.workspace.cloudIdentity.enabled }}
+    {{- $_ := set $po "labels" ($.Values.workspace.runtimeIdentity.podLabels | default dict) }}
+    {{- end }}
+    {{- $_ := set $s "evalWorker" (dict "enabled" true "podOverrides" $po) }}
     {{- end }}
     {{- /* Dreaming on the demo's service group (values: dreaming). */}}
     {{- $d := $.Values.dreaming }}
@@ -104,13 +111,18 @@ spec:
     {{- toYaml . | nindent 4 }}
     {{- if $kmsID }}
     # Keyless Key Vault for privacy-api (Omnia #4466): it seals the account
-    # tools' exchanged tokens. Its pod runs as privacy-<workspace>, with the
-    # workspace identity's annotations copied from privacy-identity; the cloud
-    # trusts that subject (`make azure-identity`).
+    # tools' exchanged tokens. It keeps native workload identity: its pod runs
+    # as privacy-<workspace>, with workspace.privacyIdentity's annotations
+    # copied from privacy-identity, and the cloud trusts that subject
+    # (deploy/<cloud>/identity.sh).
     podOverrides:
       serviceAccountName: privacy-identity
+      {{- with $.Values.workspace.privacyIdentity.podLabels }}
       labels:
-        azure.workload.identity/use: "true"
+        {{- range $k, $v := . }}
+        {{ $k }}: {{ $v | toString | quote }}
+        {{- end }}
+      {{- end }}
     {{- end }}
   {{- end }}
   {{- $md := .Values.piiChat.portal.myData }}
@@ -234,7 +246,7 @@ metadata:
   name: privacy-identity
   namespace: {{ .Values.namespace }}
   annotations:
-    {{- toYaml .Values.workspace.runtimeIdentity.serviceAccountAnnotations | nindent 4 }}
+    {{- toYaml .Values.workspace.privacyIdentity.serviceAccountAnnotations | nindent 4 }}
 automountServiceAccountToken: false
 ---
 # Where the Connection's Key Vault key lives. Workload identity supplies the

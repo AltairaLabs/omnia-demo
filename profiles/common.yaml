@@ -31,12 +31,9 @@ workspace:
         database:
           secretRef: { name: omnia-postgres-memory }
         # Required from beta.22: no embedding Provider, no memory-api.
+        # memory-api reaches it keylessly on the Workspace cloud identity, so
+        # its pods carry no native workload identity label.
         providerRef: { name: embedding }
-        # Keyless Foundry embeddings. `make azure-identity` federates and
-        # annotates memory-api's SA (memory-<tenant>-default).
-        podOverrides:
-          labels:
-            azure.workload.identity/use: "true"
   # privacy-api: consent, opt-out, DSAR, and the agent register's data (the
   # dashboard's /agent-registry). DB Secret from the workspace's release.
   privacy:
@@ -47,13 +44,10 @@ workspace:
   storage:
     enabled: true
     storageClass: omnia-nfs-static
-  # Workload identity to Foundry. From Omnia beta.23 every agent runs as its
-  # own <agent>-facade ServiceAccount; these annotations go on each of them.
-  # `make demos` sets the workspace identity's client and tenant ids, and
-  # `make azure-identity` federates each agent.
-  runtimeIdentity:
-    podLabels:
-      azure.workload.identity/use: "true"
+  # Every agent, the arena workers, the eval worker and memory-api reach
+  # Foundry on the Workspace cloud identity `models` (the chart's default,
+  # workspace.cloudIdentity); `make demos` sets its ids from the workspace's
+  # omnia-workspace ConfigMap and federates its one subject.
 
 # Off by default; a tenant that ingests documents turns it on (and the site's
 # memory block says where they are: deploy/azure/site-values.sh).

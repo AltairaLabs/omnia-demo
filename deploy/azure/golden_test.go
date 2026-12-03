@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -16,6 +17,37 @@ const goldenSite = "testdata/site-full.yaml"
 
 // profileDir is where the tenant profiles live, from the repo root.
 const profileDir = "profiles"
+
+// lintIdentitySets are the identity values `make lint` passes, in the shape
+// demos.sh passes them from the omnia-workspace ConfigMap: the Workspace cloud
+// identity's ids, and the native identity privacy-api and the ingest CronJob
+// keep.
+var lintIdentitySets = []string{
+	"workspace.cloudIdentity.azure.tenantID=lint",
+	"workspace.cloudIdentity.azure.clientID=lint",
+	`workspace.privacyIdentity.serviceAccountAnnotations.azure\.workload\.identity/client-id=lint`,
+	`workspace.privacyIdentity.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=lint`,
+	`workspace.privacyIdentity.podLabels.azure\.workload\.identity/use=true`,
+	`memory.serviceAccountAnnotations.azure\.workload\.identity/client-id=lint`,
+	`memory.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=lint`,
+	`memory.podLabels.azure\.workload\.identity/use=true`,
+}
+
+// TestLintPassesTheSameIdentity holds the Makefile's lint to the same values.
+func TestLintPassesTheSameIdentity(t *testing.T) {
+	mk, err := os.ReadFile("../../Makefile")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range lintIdentitySets {
+		if !strings.Contains(string(mk), `--set-string "`+s+`"`) {
+			t.Errorf("make lint does not pass %q", s)
+		}
+	}
+	if strings.Contains(string(mk), "runtimeIdentity") {
+		t.Error("make lint still passes runtimeIdentity")
+	}
+}
 
 // lintRender renders a tenant exactly as `make lint` does: the demo chart with
 // the common profile, the tenant's profile, site-values.sh's overlay and the
@@ -34,9 +66,10 @@ func lintRender(t *testing.T, root, tenant string) string {
 		"-f", filepath.Join(root, profileDir, "common.yaml"),
 		"-f", filepath.Join(root, profileDir, tenant+".yaml"),
 		"-f", f,
-		"--set", "namespace=" + tenant,
-		"--set-string", `workspace.runtimeIdentity.serviceAccountAnnotations.azure\.workload\.identity/client-id=lint`,
-		"--set-string", `workspace.runtimeIdentity.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=lint`}
+		"--set", "namespace=" + tenant}
+	for _, s := range lintIdentitySets {
+		args = append(args, "--set-string", s)
+	}
 	out, err := exec.Command("helm", args...).CombinedOutput()
 	if err != nil {
 		t.Fatalf("helm template %s: %v\n%s", tenant, err, out)

@@ -3,17 +3,19 @@
 {{- $blob := .Values.memory.blob }}
 # Ingests the company's documents as institutional memory, on a schedule. The
 # connector reads a private Azure Blob container keylessly, through the
-# ServiceAccount's workload identity, and sends memory-api only what changed.
+# ServiceAccount's native workload identity (memory.serviceAccountAnnotations
+# and memory.podLabels; it is not a workload the Workspace cloud identity
+# covers), and sends memory-api only what changed.
 #
-# It is a CronJob, not a Helm hook: an upgrade never runs it. `make
-# azure-memory` starts one run at once with
+# It is a CronJob, not a Helm hook: an upgrade never runs it. `make memory`
+# starts one run at once with
 # `kubectl create job --from=cronjob/memory-ingest`.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: memory-ingest
   namespace: {{ .Values.namespace }}
-  {{- with .Values.workspace.runtimeIdentity.serviceAccountAnnotations }}
+  {{- with .Values.memory.serviceAccountAnnotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}
@@ -35,7 +37,9 @@ spec:
         metadata:
           labels:
             app.kubernetes.io/name: memory-ingest
-            azure.workload.identity/use: "true"
+            {{- range $k, $v := .Values.memory.podLabels }}
+            {{ $k }}: {{ $v | toString | quote }}
+            {{- end }}
         spec:
           serviceAccountName: memory-ingest
           restartPolicy: OnFailure

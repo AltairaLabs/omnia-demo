@@ -14,10 +14,12 @@ automountServiceAccountToken: false
 # Source: omnia-demo/templates/ingest.yaml
 # Ingests the company's documents as institutional memory, on a schedule. The
 # connector reads a private Azure Blob container keylessly, through the
-# ServiceAccount's workload identity, and sends memory-api only what changed.
+# ServiceAccount's native workload identity (memory.serviceAccountAnnotations
+# and memory.podLabels; it is not a workload the Workspace cloud identity
+# covers), and sends memory-api only what changed.
 #
-# It is a CronJob, not a Helm hook: an upgrade never runs it. `make
-# azure-memory` starts one run at once with
+# It is a CronJob, not a Helm hook: an upgrade never runs it. `make memory`
+# starts one run at once with
 # `kubectl create job --from=cronjob/memory-ingest`.
 apiVersion: v1
 kind: ServiceAccount
@@ -29,10 +31,11 @@ metadata:
     azure.workload.identity/tenant-id: lint
 ---
 # Source: omnia-demo/templates/pii-chat-canary.yaml
-# The eval worker's identity. The operator runs the worker as this
-# ServiceAccount (the service group's evalWorker.podOverrides, workspace.yaml)
-# and binds its Role to it; the annotations are the workspace runtime
-# identity's, so the judge gets a Foundry token.
+# The eval worker's ServiceAccount. The operator runs the worker as it (the
+# service group's evalWorker.podOverrides, workspace.yaml) and binds its Role
+# to it. The judge gets its Foundry token from the Workspace cloud identity, so
+# the SA carries no cloud annotations: native ones would make Omnia refuse the
+# worker the cloud identity. With cloudIdentity off, the runtime identity's.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -41,9 +44,6 @@ metadata:
   labels:
     app.kubernetes.io/part-of: omnia-demo
     app.kubernetes.io/component: canary
-  annotations:
-    azure.workload.identity/client-id: lint
-    azure.workload.identity/tenant-id: lint
 ---
 # Source: omnia-demo/templates/workspace.yaml
 # The identity privacy-api takes for Key Vault (workspace.privacy.podOverrides
@@ -4143,16 +4143,17 @@ spec:
     - groups:
       - 00000000-0000-0000-0000-000000000001
       role: owner
-  # Workspace cloud identities (Omnia #4052): the workspace's managed identity,
-  # federated once for omnia-identity-<name>, and every agent's default,
-  # including agents made at run time (Try it, Dreaming replays). An agent may
-  # not also have native identity on Azure, so spec.runtime carries none.
+  # Workspace cloud identities (Omnia #4052, #4460): the workspace's identity,
+  # federated once for omnia-identity-<name>, and the default of every agent
+  # (those made at run time, such as Try it and Dreaming replays, too), the
+  # arena workers, the eval worker and memory-api. None of them may also have
+  # native identity on the cloud, so spec.runtime carries none.
   cloudIdentities:
-    - name: foundry
+    - name: models
       azure:
         tenantID: "lint"
         clientID: "lint"
-  defaultCloudIdentity: foundry
+  defaultCloudIdentity: models
   services:
     - dreaming:
         enabled: true
@@ -4171,16 +4172,11 @@ spec:
       evalWorker:
         enabled: true
         podOverrides:
-          labels:
-            azure.workload.identity/use: "true"
           serviceAccountName: eval-worker
       memory:
         database:
           secretRef:
             name: omnia-postgres-memory
-        podOverrides:
-          labels:
-            azure.workload.identity/use: "true"
         policyRef:
           name: larkmere-mutual-memory
         providerRef:
@@ -4200,9 +4196,10 @@ spec:
       secretRef:
         name: omnia-postgres-privacy
     # Keyless Key Vault for privacy-api (Omnia #4466): it seals the account
-    # tools' exchanged tokens. Its pod runs as privacy-<workspace>, with the
-    # workspace identity's annotations copied from privacy-identity; the cloud
-    # trusts that subject (`make azure-identity`).
+    # tools' exchanged tokens. It keeps native workload identity: its pod runs
+    # as privacy-<workspace>, with workspace.privacyIdentity's annotations
+    # copied from privacy-identity, and the cloud trusts that subject
+    # (deploy/<cloud>/identity.sh).
     podOverrides:
       serviceAccountName: privacy-identity
       labels:

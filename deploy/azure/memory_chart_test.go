@@ -83,8 +83,9 @@ var memorySets = []string{
 	"memory.enabled=true",
 	"memory.blob.accountURL=https://stexample.blob.core.windows.net",
 	"memory.blob.container=larkmere-mutual-documents",
-	`workspace.runtimeIdentity.serviceAccountAnnotations.azure\.workload\.identity/client-id=cid-1`,
-	`workspace.runtimeIdentity.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=tid-1`,
+	`memory.serviceAccountAnnotations.azure\.workload\.identity/client-id=cid-1`,
+	`memory.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=tid-1`,
+	`memory.podLabels.azure\.workload\.identity/use=true`,
 }
 
 func TestMemoryCronJobSpec(t *testing.T) {

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Install one demo tenant: its Azure side, then the omnia-demo chart with the
-# profile and your site's values, then federate its agents. What `make demos`
-# runs for each tenant.
+# Install one demo tenant: its Azure side (tenant.sh), the federation of its
+# identity (identity.sh), then the omnia-demo chart with the profile, your
+# site's values and the workspace's identity. What `make demos` runs for each
+# tenant.
 #
 #   deploy/azure/demos.sh <tenant>
 #
@@ -44,29 +45,52 @@ fi
 echo "==> $tenant"
 bash "$here/tenant.sh" "$tenant"
 
-# The workspace's identity, from the ConfigMap tenant.sh wrote: the workload
-# identity annotations in its nativeIdentity (YAML). In a dry run nothing was
-# written, so placeholders stand in.
+# The workspace's identity, from the ConfigMap tenant.sh wrote (YAML strings):
+# cloudIdentity, the Workspace cloud identity `models` every agent and platform
+# workload runs on; nativeIdentity, the annotations and labels of the two pods
+# that keep native workload identity (privacy-api for the Key Vault key, the
+# ingest CronJob for Blob). In a dry run nothing was written, so placeholders
+# stand in.
 if [ "${DRY_RUN:-0}" = "1" ]; then
-  client_id="<client-id>"
-  tenant_id="<tenant-id>"
+  cloud=$'azure:\n  clientID: "<client-id>"\n  tenantID: "<tenant-id>"'
+  native=$'serviceAccountAnnotations:\n  azure.workload.identity/client-id: "<client-id>"\n  azure.workload.identity/tenant-id: "<tenant-id>"\npodLabels:\n  azure.workload.identity/use: "true"'
 else
+  cloud="$("${KUBECTL[@]}" -n "$tenant" get configmap omnia-workspace -o jsonpath='{.data.cloudIdentity}')"
   native="$("${KUBECTL[@]}" -n "$tenant" get configmap omnia-workspace -o jsonpath='{.data.nativeIdentity}')"
-  client_id="$(printf '%s\n' "$native" | yq e '.serviceAccountAnnotations["azure.workload.identity/client-id"] // ""' -)"
-  tenant_id="$(printf '%s\n' "$native" | yq e '.serviceAccountAnnotations["azure.workload.identity/tenant-id"] // ""' -)"
-  if [ -z "$client_id" ] || [ -z "$tenant_id" ]; then
-    echo "configmap omnia-workspace in $tenant has no workload identity ids in nativeIdentity (run make tenant WS=$tenant)" >&2
-    exit 1
-  fi
 fi
+tenant_id="$(printf '%s\n' "$cloud" | yq e '.azure.tenantID // ""' -)"
+client_id="$(printf '%s\n' "$cloud" | yq e '.azure.clientID // ""' -)"
+if [ -z "$client_id" ] || [ -z "$tenant_id" ]; then
+  echo "configmap omnia-workspace in $tenant has no azure ids in cloudIdentity (run make tenant WS=$tenant)" >&2
+  exit 1
+fi
+native_entries="$(printf '%s\n' "$native" | yq e '(.serviceAccountAnnotations // {} | to_entries | .[] | "serviceAccountAnnotations\t" + .key + "\t" + .value), (.podLabels // {} | to_entries | .[] | "podLabels\t" + .key + "\t" + .value)' -)"
+case "$native_entries" in *serviceAccountAnnotations*) ;; *)
+  echo "configmap omnia-workspace in $tenant has no serviceAccountAnnotations in nativeIdentity (run make tenant WS=$tenant)" >&2
+  exit 1
+  ;;
+esac
+# The native entries go to privacy-api (workspace.privacyIdentity) and the
+# ingest CronJob (memory.*). A key's dots are escaped for --set.
+privacy_set=() memory_set=()
+while IFS=$'\t' read -r kind key value; do
+  [ -n "$kind" ] || continue
+  key="${key//./\\.}"
+  privacy_set+=(--set-string "workspace.privacyIdentity.$kind.$key=$value")
+  memory_set+=(--set-string "memory.$kind.$key=$value")
+done <<<"$native_entries"
+identity_set=(--set-string "workspace.cloudIdentity.azure.tenantID=$tenant_id"
+  --set-string "workspace.cloudIdentity.azure.clientID=$client_id"
+  "${privacy_set[@]}" "${memory_set[@]}")
+
+# Federate before the chart moves the agents onto the cloud identity, and
+# remove the per-agent credentials (an identity holds at most 20).
+bash "$here/identity.sh" "$tenant"
 
 quiet=/dev/null
 if [ "${DRY_RUN:-0}" = "1" ]; then quiet=/dev/stdout; fi
 run "${HELM[@]}" upgrade --install "$tenant" "$chart" -n "$tenant" \
   -f "$profile_dir/common.yaml" -f "$profile_dir/$tenant.yaml" -f "$overlay" \
   --set "namespace=$tenant" ${image_set[@]+"${image_set[@]}"} \
-  --set-string "workspace.runtimeIdentity.serviceAccountAnnotations.azure\.workload\.identity/client-id=$client_id" \
-  --set-string "workspace.runtimeIdentity.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=$tenant_id" \
+  "${identity_set[@]}" \
   --wait --timeout 10m >"$quiet"
-
-bash "$here/identity.sh" "$tenant"

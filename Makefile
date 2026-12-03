@@ -135,8 +135,8 @@ memory:
 omnia-values:
 	@$(call dispatch,omnia-values)
 
-# Per tenant: demos.sh makes its cloud side, installs the chart with
-# the profile and site-values.sh's overlay, and federates its agents.
+# Per tenant: demos.sh makes its cloud side, federates the workspace's cloud
+# identity, and installs the chart with the profile and site-values.sh's overlay.
 demos:
 	@set -euo pipefail; \
 	$(call need,demos); \
@@ -240,15 +240,15 @@ research-stop:
 # take. Deletes the take's project (hosted, id contract-triage-<8 chars>, so
 # not the contract-triage-dryrun or -seed fallbacks), everything Omnia made
 # for it (dev agent, deployed packs, all labelled with the project id), and the
-# deployed agent contract-triage, then prunes the agents' cloud trust. The
-# same as Delete Project and deleting the agent in the dashboard.
+# deployed agent contract-triage. The same as Delete Project and deleting the
+# agent in the dashboard. There is no cloud trust to prune: agents run on the
+# Workspace cloud identity, federated once per tenant, not per agent.
 BUILD_LOOP_NS    ?= halvern-partners
 BUILD_LOOP_AGENT ?= contract-triage
 
 .PHONY: build-loop-reset
 build-loop-reset:
 	@set -euo pipefail; \
-	$(call need,identity); \
 	ids=$$($(KUBECTL) -n $(BUILD_LOOP_NS) get arenaprojects -o name | sed 's|.*/||' | grep -E '^$(BUILD_LOOP_AGENT)-[a-z0-9]{8}$$' || true); \
 	for id in $$ids; do \
 	  echo "==> deleting project $$id and what Omnia made for it"; \
@@ -259,11 +259,10 @@ build-loop-reset:
 	  echo "==> deleting agent $(BUILD_LOOP_AGENT)"; \
 	  $(KUBECTL) -n $(BUILD_LOOP_NS) delete agentruntime $(BUILD_LOOP_AGENT) >/dev/null; \
 	fi; \
-	deploy/$(CLOUD)/identity.sh $(BUILD_LOOP_NS); \
 	echo "==> $(BUILD_LOOP_NS) ready for a take"
 
 # The Arena builder (chart and version from site.yaml builder.*), then the
-# tenant's agent federation.
+# tenant's identity federation (identity.sh).
 builder:
 	@$(call dispatch,builder) $(BUILDER_TENANT) $(BUILDER_PROVIDER)
 
@@ -304,7 +303,13 @@ lint:
 	for t in $(TENANTS); do \
 	  $(call dispatch,site-values) "$$t" > "$(LINT_VALUES)"; \
 	  helm template "$$t" $(CHART) -f $(PROFILE_DIR)/common.yaml -f "$(PROFILE_DIR)/$$t.yaml" -f "$(LINT_VALUES)" --set namespace="$$t" \
-	    --set-string "workspace.runtimeIdentity.serviceAccountAnnotations.azure\.workload\.identity/client-id=lint" \
-	    --set-string "workspace.runtimeIdentity.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=lint" >/dev/null; \
+	    --set-string "workspace.cloudIdentity.azure.tenantID=lint" \
+	    --set-string "workspace.cloudIdentity.azure.clientID=lint" \
+	    --set-string "workspace.privacyIdentity.serviceAccountAnnotations.azure\.workload\.identity/client-id=lint" \
+	    --set-string "workspace.privacyIdentity.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=lint" \
+	    --set-string "workspace.privacyIdentity.podLabels.azure\.workload\.identity/use=true" \
+	    --set-string "memory.serviceAccountAnnotations.azure\.workload\.identity/client-id=lint" \
+	    --set-string "memory.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=lint" \
+	    --set-string "memory.podLabels.azure\.workload\.identity/use=true" >/dev/null; \
 	  echo "$$t renders"; \
 	done

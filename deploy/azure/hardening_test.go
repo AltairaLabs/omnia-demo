@@ -132,7 +132,7 @@ func TestSiteValuesNeedsGatewaySectionName(t *testing.T) {
 func TestIdentityNotFoundSaysToRunAzureTenant(t *testing.T) {
 	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{
 		"FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": identityNotFound,
-	}), identityFixtures("", "", "cid-1"))
+	}), identityFixtures("", ""))
 	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "not found") || !strings.Contains(out, "make azure-tenant WS=larkmere-mutual") {
 		t.Fatalf("want exit 1 with the friendly message, got %v %q", err, out)
 	}
@@ -142,7 +142,7 @@ func TestIdentityNotFoundSaysToRunAzureTenant(t *testing.T) {
 func TestIdentityOtherLookupFailureIsShownAsIs(t *testing.T) {
 	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{
 		"FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": "(AuthorizationFailed) no rights",
-	}), identityFixtures("", "", "cid-1"))
+	}), identityFixtures("", ""))
 	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") || strings.Contains(out, "make azure-tenant") {
 		t.Fatalf("want exit 1 showing the error and no advice to run azure-tenant, got %v %q", err, out)
 	}
@@ -189,46 +189,23 @@ func TestMemoryIdentityOtherFailureIsShownAsIs(t *testing.T) {
 	assertNoWrites(t, log)
 }
 
-// --- identity: memory-ingest only where memory is on -----------------------
-
-func TestIdentityFederatesMemoryIngestOnlyForMemoryTenants(t *testing.T) {
-	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{"TENANT": "halvern-research"}),
-		identityFixtures("", "", "cid-1"))
-	if err != nil {
-		t.Fatal(err, out)
-	}
-	if count(log, "federated-credential create", "--subject system:serviceaccount:halvern-research:memory-ingest ") != 0 {
-		t.Errorf("halvern-research has no memory: no memory-ingest credential wanted: %v", log)
-	}
-	if count(log, "federated-credential create", "--subject system:serviceaccount:halvern-research:arena-worker ") != 1 {
-		t.Errorf("the other fixed SAs are still federated: %v", log)
-	}
-	// A tenant whose profile turns memory on keeps it.
-	log, _, err = scripttest.Run(t, identityScript, identityEnv(nil), identityFixtures("", "", "cid-1"))
-	if err != nil || count(log, "federated-credential create", "--subject "+identityPrefix+"memory-ingest ") != 1 {
-		t.Errorf("larkmere federates memory-ingest: %v %v", err, log)
-	}
-}
-
 // --- identity: credentials of a recreated cluster --------------------------
 
-const staleQuery = "*federated-credential_list*issuer!=*"
-
 func TestIdentityRecreatesACredentialWithAStaleIssuer(t *testing.T) {
-	fx := identityFixtures(subjects("a-facade", "eval-worker"), "a-facade ", "cid-1")
-	fx[staleQuery] = "cred-stale\t" + identityPrefix + "a-facade"
+	fx := identityFixtures(creds(larkmereWanted...), noNativeSA)
+	fx[staleQuery] = "cred-omnia-identity-models\t" + identityPrefix + "omnia-identity-models"
 	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
 	assertContexts(t, log, testCtx, testSub)
-	if n := count(log, "federated-credential delete"); n != 1 || count(log, "federated-credential delete", "--name cred-stale", "--identity-name mi-demo-larkmere-mutual") != 1 {
+	if n := count(log, "federated-credential delete"); n != 1 || count(log, "federated-credential delete", "--name cred-omnia-identity-models", "--identity-name mi-demo-larkmere-mutual") != 1 {
 		t.Fatalf("want exactly the stale credential deleted: %v", log)
 	}
-	if count(log, "federated-credential create", "--subject "+identityPrefix+"a-facade ", "--issuer https://oidc.example.com/") != 1 {
+	if count(log, "federated-credential create", "--subject "+identityPrefix+"omnia-identity-models ", "--issuer https://oidc.example.com/") != 1 {
 		t.Errorf("the stale credential must be recreated on the current issuer: %v", log)
 	}
-	if count(log, "federated-credential create", "--subject "+identityPrefix+"eval-worker ") != 0 {
+	if count(log, "federated-credential create", "--subject "+identityPrefix+"privacy-larkmere-mutual ") != 0 {
 		t.Errorf("a current credential was recreated: %v", log)
 	}
 	del, create := -1, -1
@@ -236,7 +213,7 @@ func TestIdentityRecreatesACredentialWithAStaleIssuer(t *testing.T) {
 		if strings.Contains(l, "federated-credential delete") {
 			del = i
 		}
-		if strings.Contains(l, "federated-credential create") && strings.Contains(l, "a-facade") {
+		if strings.Contains(l, "federated-credential create") && strings.Contains(l, "omnia-identity-models") {
 			create = i
 		}
 	}
@@ -245,9 +222,25 @@ func TestIdentityRecreatesACredentialWithAStaleIssuer(t *testing.T) {
 	}
 }
 
+// A stale legacy credential is deleted once, and not recreated.
+func TestIdentityStaleLegacyCredentialDeletedOnce(t *testing.T) {
+	fx := identityFixtures(creds(append([]string{"a-facade"}, larkmereWanted...)...), noNativeSA)
+	fx[staleQuery] = "cred-a-facade\t" + identityPrefix + "a-facade"
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil), fx)
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	if count(log, "federated-credential delete", "--name cred-a-facade ") != 1 || count(log, "federated-credential delete") != 1 {
+		t.Errorf("want cred-a-facade deleted exactly once: %v", log)
+	}
+	if count(log, "federated-credential create") != 0 {
+		t.Errorf("nothing to create: %v", log)
+	}
+}
+
 // Credentials of other namespaces are never this script's to remove.
 func TestIdentityLeavesForeignStaleIssuerCredentialsAlone(t *testing.T) {
-	fx := identityFixtures("", "", "cid-1")
+	fx := identityFixtures(creds(larkmereWanted...), noNativeSA)
 	fx[staleQuery] = "cred-other\tsystem:serviceaccount:other-ns:x-facade"
 	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil), fx)
 	if err != nil {
@@ -259,14 +252,14 @@ func TestIdentityLeavesForeignStaleIssuerCredentialsAlone(t *testing.T) {
 }
 
 func TestIdentityStaleIssuerDryRun(t *testing.T) {
-	fx := identityFixtures(subjects("a-facade"), "a-facade ", "cid-1")
-	fx[staleQuery] = "cred-stale\t" + identityPrefix + "a-facade"
+	fx := identityFixtures(creds(larkmereWanted...), noNativeSA)
+	fx[staleQuery] = "cred-omnia-identity-models\t" + identityPrefix + "omnia-identity-models"
 	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{"DRY_RUN": "1"}), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
 	assertNoWrites(t, log)
-	if !strings.Contains(out, "DRY_RUN: az identity federated-credential delete") || !strings.Contains(out, "--subject "+identityPrefix+"a-facade") {
+	if !strings.Contains(out, "DRY_RUN: az identity federated-credential delete") || !strings.Contains(out, "--subject "+identityPrefix+"omnia-identity-models") {
 		t.Errorf("dry run must show the delete and the recreate:\n%s", out)
 	}
 }

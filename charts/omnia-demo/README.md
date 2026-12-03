@@ -40,10 +40,10 @@ workspace:
       memory:
         database: { secretRef: { name: omnia-postgres-memory } }
         providerRef: { name: embedding }     # memory needs one
-  runtimeServiceAccount:                 # every agent runs as this SA
-    name: omnia-runtime-wi
-    annotations: { azure.workload.identity/client-id: <client-id> }
-    podLabels: { azure.workload.identity/use: "true" }
+  cloudIdentity:                         # Workspace cloud identity `models`:
+    azure:                               # federate system:serviceaccount:larkmere-mutual:omnia-identity-models
+      tenantID: <tenant-id>
+      clientID: <client-id>
 mortgageUnderwriting: { enabled: true }
 claimsTriage: { enabled: true }
 piiChat: { enabled: true }

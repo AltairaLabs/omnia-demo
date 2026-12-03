@@ -2,10 +2,12 @@
 # Source: omnia-demo/templates/ingest.yaml
 # Ingests the company's documents as institutional memory, on a schedule. The
 # connector reads a private Azure Blob container keylessly, through the
-# ServiceAccount's workload identity, and sends memory-api only what changed.
+# ServiceAccount's native workload identity (memory.serviceAccountAnnotations
+# and memory.podLabels; it is not a workload the Workspace cloud identity
+# covers), and sends memory-api only what changed.
 #
-# It is a CronJob, not a Helm hook: an upgrade never runs it. `make
-# azure-memory` starts one run at once with
+# It is a CronJob, not a Helm hook: an upgrade never runs it. `make memory`
+# starts one run at once with
 # `kubectl create job --from=cronjob/memory-ingest`.
 apiVersion: v1
 kind: ServiceAccount
@@ -3162,28 +3164,22 @@ spec:
     - groups:
       - 00000000-0000-0000-0000-000000000001
       role: owner
-  # Workload identity for every agent in the workspace, including ones
-  # deployed through the API with no pod overrides.
-  # - Omnia >= 0.9.0-beta.23 runs each agent as its own <agent>-facade
-  #   ServiceAccount (Omnia #3624): runtimeIdentity.serviceAccountAnnotations
-  #   are set on each of them, and the cloud side federates one credential
-  #   per agent.
-  # - runtimeServiceAccount names a template SA instead: before beta.23 the
-  #   agents ran as it; from beta.23 its annotations are copied onto theirs.
-  runtime:
-    serviceAccountAnnotations:
-      azure.workload.identity/client-id: lint
-      azure.workload.identity/tenant-id: lint
-    podLabels:
-      azure.workload.identity/use: "true"
+  # Workspace cloud identities (Omnia #4052, #4460): the workspace's identity,
+  # federated once for omnia-identity-<name>, and the default of every agent
+  # (those made at run time, such as Try it and Dreaming replays, too), the
+  # arena workers, the eval worker and memory-api. None of them may also have
+  # native identity on the cloud, so spec.runtime carries none.
+  cloudIdentities:
+    - name: models
+      azure:
+        tenantID: "lint"
+        clientID: "lint"
+  defaultCloudIdentity: models
   services:
     - memory:
         database:
           secretRef:
             name: omnia-postgres-memory
-        podOverrides:
-          labels:
-            azure.workload.identity/use: "true"
         providerRef:
           name: embedding
       mode: managed
@@ -3200,9 +3196,10 @@ spec:
       secretRef:
         name: omnia-postgres-privacy
     # Keyless Key Vault for privacy-api (Omnia #4466): it seals the account
-    # tools' exchanged tokens. Its pod runs as privacy-<workspace>, with the
-    # workspace identity's annotations copied from privacy-identity; the cloud
-    # trusts that subject (`make azure-identity`).
+    # tools' exchanged tokens. It keeps native workload identity: its pod runs
+    # as privacy-<workspace>, with workspace.privacyIdentity's annotations
+    # copied from privacy-identity, and the cloud trusts that subject
+    # (deploy/<cloud>/identity.sh).
     podOverrides:
       serviceAccountName: privacy-identity
       labels:
