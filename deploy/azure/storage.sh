@@ -6,9 +6,9 @@
 #
 #   deploy/azure/storage.sh
 #
-# 1. Creates memory.storageAccount in memory.resourceGroup when it does not
+# 1. Creates azure.memory.storageAccount in azure.memory.resourceGroup when it does not
 #    exist: StorageV2, Entra ID only (shared key access off), no public blob
-#    access, TLS 1.2. Its region is memory.location, or the resource group's.
+#    access, TLS 1.2. Its region is azure.memory.location, or the resource group's.
 #    The resource group itself is yours to bring.
 # 2. Grants you (the signed-in user or service principal) Storage Blob Data
 #    Contributor on the account, unless you already hold it or Storage Blob
@@ -25,17 +25,19 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# shellcheck source=lib.sh
-source "$here/lib.sh"
+# shellcheck source=../lib/lib.sh
+source "$here/../lib/lib.sh"
+# shellcheck source=az.sh
+source "$here/az.sh"
 
-if ! site_has memory; then
-  echo "no memory block in site.yaml: nothing to do"
+if ! site_has azure.memory; then
+  echo "no azure.memory block in site.yaml: nothing to do"
   exit 0
 fi
 
-acct="$(site_req memory.storageAccount)"
-rg="$(site_req memory.resourceGroup)"
-location="$(site_get memory.location)"
+acct="$(site_req azure.memory.storageAccount)"
+rg="$(site_req azure.memory.resourceGroup)"
+location="$(site_get azure.memory.location)"
 
 # Role definition ids are the same in every tenant.
 blob_reader_role=2a2b9908-6ea1-4ae2-8e65-a410df84e7d1
@@ -78,7 +80,7 @@ else
   if [ -z "$location" ]; then
     if ! location="$(azm group show -n "$rg" --query location -o tsv 2>"$errf")"; then
       echo "resource group $rg: $(cat "$errf")" >&2
-      echo "create it, or set memory.resourceGroup to one that exists" >&2
+      echo "create it, or set azure.memory.resourceGroup to one that exists" >&2
       exit 1
     fi
   fi

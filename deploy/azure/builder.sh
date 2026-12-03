@@ -20,8 +20,10 @@ if [ -z "$tenant" ] || [ -z "$provider" ]; then
   exit 1
 fi
 
-# shellcheck source=lib.sh
-source "$here/lib.sh"
+# shellcheck source=../lib/lib.sh
+source "$here/../lib/lib.sh"
+# shellcheck source=az.sh
+source "$here/az.sh"
 
 chart="$(site_req builder.chart)"
 version="$(site_req builder.version)"

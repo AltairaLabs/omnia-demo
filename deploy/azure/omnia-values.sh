@@ -10,8 +10,10 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# shellcheck source=lib.sh
-source "$here/lib.sh"
+# shellcheck source=../lib/lib.sh
+source "$here/../lib/lib.sh"
+# shellcheck source=az.sh
+source "$here/az.sh"
 # shellcheck source=hosts.sh
 source "$here/hosts.sh"
 

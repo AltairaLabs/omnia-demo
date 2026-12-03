@@ -27,8 +27,10 @@ if [ -z "$tenant" ]; then
   exit 1
 fi
 
-# shellcheck source=lib.sh
-source "$here/lib.sh"
+# shellcheck source=../lib/lib.sh
+source "$here/../lib/lib.sh"
+# shellcheck source=az.sh
+source "$here/az.sh"
 
 # Required values are resolved here, at the top level: inside $(...) helpers
 # bash clears errexit, and a missing field would go unnoticed.
@@ -51,7 +53,7 @@ case "$tenant" in
     client_id="$(site_req "poppy.companies.$tenant.clientID")"
     # Optional: without it the profile's own Secret name stands.
     client_secret="$(site_get "poppy.companies.$tenant.clientSecretName")"
-    vault="$(site_req keyVault.name)"
+    vault="$(site_req azure.keyVault.name)"
     ;;
   halvern-partners)
     dashboard="$(site_req dashboardHost)"
@@ -83,18 +85,18 @@ if [ -n "$guard_store" ]; then
 fi
 
 # Memory is optional. A tenant whose profile turns memory on reads its documents
-# from the Blob container <tenant>-documents in the site's memory.storageAccount;
-# without a site `memory` block it is turned off instead, and the chart renders
+# from the Blob container <tenant>-documents in the site's azure.memory.storageAccount;
+# without a site `azure.memory` block it is turned off instead, and the chart renders
 # no ingest CronJob. The block's fields are resolved here, at the top level,
 # for the reason given above.
 profile_dir="${PROFILE_DIR:-$here/../../profiles/azure}"
 if [ -f "$profile_dir/$tenant.yaml" ] && [ "$(yq e '.memory.enabled' "$profile_dir/$tenant.yaml")" = "true" ]; then
-  if site_has memory; then
-    account="$(site_req memory.storageAccount)"
+  if site_has azure.memory; then
+    account="$(site_req azure.memory.storageAccount)"
     ACCOUNT_URL="https://$account.blob.core.windows.net" CONTAINER="$tenant-documents" \
       yq e -n '.memory.blob.accountURL = strenv(ACCOUNT_URL) | .memory.blob.container = strenv(CONTAINER)'
   else
-    echo "memory: off for $tenant (site.yaml has no memory block)" >&2
+    echo "memory: off for $tenant (site.yaml has no azure.memory block)" >&2
     yq e -n '.memory.enabled = false'
   fi
 fi

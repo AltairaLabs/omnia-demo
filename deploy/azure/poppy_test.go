@@ -3,6 +3,8 @@ package azure
 import (
 	"strings"
 	"testing"
+
+	"github.com/AltairaLabs/omnia-demo/deploy/scripttest"
 )
 
 const (
@@ -29,7 +31,7 @@ func poppyFixtures() map[string]string {
 }
 
 func TestPoppyDNS(t *testing.T) {
-	log, out, err := runScript(t, poppyScript, siteEnv("site-poppy-pip.yaml"), poppyFixtures())
+	log, out, err := scripttest.Run(t, poppyScript, siteEnv("site-poppy-pip.yaml"), poppyFixtures())
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -68,7 +70,7 @@ func TestPoppyDNS(t *testing.T) {
 }
 
 func TestPoppyDNSAddsWhenRecordSetIsNotFound(t *testing.T) {
-	log, out, err := runScript(t, poppyScript, map[string]string{
+	log, out, err := scripttest.Run(t, poppyScript, map[string]string{
 		"SITEFILE": "site-poppy-pip.yaml", "FAKE_FAIL": "az network dns record-set a show*",
 		"FAKE_FAIL_MSG": "(ResourceNotFound) The Resource 'Microsoft.Network/dnszones/x/A/larkmere' was not found.",
 	}, poppyFixtures())
@@ -85,7 +87,7 @@ func TestPoppyDNSAddsWhenRecordSetIsNotFound(t *testing.T) {
 }
 
 func TestPoppyDNSStopsOnOtherShowFailure(t *testing.T) {
-	log, out, err := runScript(t, poppyScript, map[string]string{
+	log, out, err := scripttest.Run(t, poppyScript, map[string]string{
 		"SITEFILE": "site-poppy-pip.yaml", "FAKE_FAIL": "az network dns record-set a show*",
 		"FAKE_FAIL_MSG": "(AuthorizationFailed) The client does not have authorization.",
 	}, poppyFixtures())
@@ -101,7 +103,7 @@ func TestPoppyDNSStopsOnOtherShowFailure(t *testing.T) {
 }
 
 func TestPoppyDNSDeletesExistingBeforeAdd(t *testing.T) {
-	log, out, err := runScript(t, poppyScript, siteEnv("site-poppy-pip.yaml"), poppyFixtures())
+	log, out, err := scripttest.Run(t, poppyScript, siteEnv("site-poppy-pip.yaml"), poppyFixtures())
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -116,7 +118,7 @@ func TestPoppyDNSDeletesExistingBeforeAdd(t *testing.T) {
 }
 
 func TestPoppyDeleteFailureStops(t *testing.T) {
-	log, out, err := runScript(t, poppyScript, map[string]string{
+	log, out, err := scripttest.Run(t, poppyScript, map[string]string{
 		"SITEFILE": "site-poppy-pip.yaml", "FAKE_FAIL": "az network dns record-set a delete*",
 		"FAKE_FAIL_MSG": "throttled",
 	}, poppyFixtures())
@@ -129,7 +131,7 @@ func TestPoppyDeleteFailureStops(t *testing.T) {
 }
 
 func TestPoppyGatewayIPFromSite(t *testing.T) {
-	log, out, err := runScript(t, poppyScript, siteEnv("site-full.yaml"), poppyFixtures())
+	log, out, err := scripttest.Run(t, poppyScript, siteEnv("site-full.yaml"), poppyFixtures())
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -143,16 +145,16 @@ func TestPoppyGatewayIPFromSite(t *testing.T) {
 }
 
 func TestPoppyNeedsAGatewayIP(t *testing.T) {
-	log, out, err := runScript(t, poppyScript, siteEnv("site-poppy-noip.yaml"), poppyFixtures())
-	if exitCode(err) != 1 || !strings.Contains(out, "site.yaml: dns.gatewayIP is required") {
-		t.Fatalf("want exit 1 naming dns.gatewayIP, got %v (%s)", err, out)
+	log, out, err := scripttest.Run(t, poppyScript, siteEnv("site-poppy-noip.yaml"), poppyFixtures())
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "site.yaml: azure.dns.gatewayIP is required") {
+		t.Fatalf("want exit 1 naming azure.dns.gatewayIP, got %v (%s)", err, out)
 	}
 	assertNoWrites(t, log)
 }
 
 func TestPoppyKeyOnlyWhenMissing(t *testing.T) {
 	// Missing: az resource show fails.
-	log, out, err := runScript(t, poppyScript, map[string]string{
+	log, out, err := scripttest.Run(t, poppyScript, map[string]string{
 		"SITEFILE": "site-full.yaml", "FAKE_FAIL": "az resource show*",
 	}, poppyFixtures())
 	if err != nil {
@@ -171,7 +173,7 @@ func TestPoppyKeyOnlyWhenMissing(t *testing.T) {
 	}
 
 	// Present: az resource show succeeds.
-	log, out, err = runScript(t, poppyScript, siteEnv("site-full.yaml"), poppyFixtures())
+	log, out, err = scripttest.Run(t, poppyScript, siteEnv("site-full.yaml"), poppyFixtures())
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -181,7 +183,7 @@ func TestPoppyKeyOnlyWhenMissing(t *testing.T) {
 }
 
 func TestPoppyGrantsFromProfiles(t *testing.T) {
-	log, out, err := runScript(t, poppyScript, siteEnv("site-full.yaml"), poppyFixtures())
+	log, out, err := scripttest.Run(t, poppyScript, siteEnv("site-full.yaml"), poppyFixtures())
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -209,7 +211,7 @@ func TestPoppyGrantsFromProfiles(t *testing.T) {
 }
 
 func TestPoppyGrantsRealProfiles(t *testing.T) {
-	log, out, err := runScript(t, poppyRealScript, siteEnv("site-full.yaml"), poppyFixtures())
+	log, out, err := scripttest.Run(t, poppyRealScript, siteEnv("site-full.yaml"), poppyFixtures())
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -230,7 +232,7 @@ func TestPoppyGrantsRealProfiles(t *testing.T) {
 func TestPoppyGrantIsNoOpWhenHeld(t *testing.T) {
 	fx := poppyFixtures()
 	fx["*role_assignment_list*"] = "/assignment/1"
-	log, out, err := runScript(t, poppyScript, siteEnv("site-full.yaml"), fx)
+	log, out, err := scripttest.Run(t, poppyScript, siteEnv("site-full.yaml"), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -243,7 +245,7 @@ func TestPoppyGrantIsNoOpWhenHeld(t *testing.T) {
 }
 
 func TestPoppyDryRunWritesNothing(t *testing.T) {
-	log, out, err := runScript(t, poppyScript, map[string]string{
+	log, out, err := scripttest.Run(t, poppyScript, map[string]string{
 		"SITEFILE": "site-poppy-pip.yaml", "DRY_RUN": "1", "FAKE_FAIL": "az resource show*",
 	}, poppyFixtures())
 	if err != nil {

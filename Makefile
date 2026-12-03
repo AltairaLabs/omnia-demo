@@ -3,7 +3,7 @@
 # One Workspace per company in the fictional cast, each an omnia-demo release
 # in its own namespace. The platform-specific values live in profiles/<PROFILE>/
 # (common.yaml under one file per tenant). The azure profile installs onto your
-# Omnia on AKS, described by deploy/azure/site.yaml (copy site.example.yaml): per
+# Omnia on AKS, described by deploy/site.yaml (copy deploy/azure/site.example.yaml): per
 # tenant it makes the workspace's Azure side (deploy/azure/tenant.sh), installs
 # the chart with the profile and your site's values (deploy/azure/site-values.sh),
 # then federates the agents (deploy/azure/identity.sh).
@@ -19,7 +19,7 @@
 # every image from that build instead of the azure profile's pins; delete it to
 # go back. Nothing is published from this repository.
 #
-# Requires deploy/azure/site.yaml, mikefarah yq v4, and az/kubectl/helm access to
+# Requires deploy/site.yaml, mikefarah yq v4, and az/kubectl/helm access to
 # your cluster. SITE points at another site file (make lint SITE=...).
 
 SHELL := bash
@@ -34,15 +34,15 @@ PROFILE          ?= azure
 # ellens-assistant before halvern-partners: the catalogue's nginx (in halvern-partners) resolves assistant-page.ellens-assistant at start and crashes if that Service doesn't exist yet.
 TENANTS          ?= larkmere-mutual wrenmoor-energy ellens-assistant halvern-partners halvern-research
 # Your install's description; the kubectl/helm context comes from it too.
-SITE             ?= deploy/azure/site.yaml
+SITE             ?= deploy/site.yaml
 export SITE
 CHART            ?= charts/omnia-demo
 BUILDER_TENANT   ?= halvern-partners
 BUILDER_PROVIDER ?= azure-foundry-gpt-5-4-mini
 
 # The canary, research and build-loop targets name their cluster by hand:
-# KUBE_CONTEXT is aks.kubeContext in your site.yaml.
-KUBE_CONTEXT     ?= $(or $(shell yq e '.aks.kubeContext | select(. != null)' $(SITE) 2>/dev/null),$(error aks.kubeContext not found in $(SITE): copy deploy/azure/site.example.yaml to deploy/azure/site.yaml and fill it in))
+# KUBE_CONTEXT is kubeContext in your site.yaml.
+KUBE_CONTEXT     ?= $(or $(shell yq e '.kubeContext | select(. != null)' $(SITE) 2>/dev/null),$(error kubeContext not found in $(SITE): copy deploy/azure/site.example.yaml to deploy/site.yaml and fill it in))
 KUBECTL := kubectl --context $(KUBE_CONTEXT)
 PROFILE_DIR := profiles/$(PROFILE)
 
@@ -64,7 +64,7 @@ IMAGES := \
 .PHONY: demos builder lint images azure-tenant azure-tenant-remove azure-identity azure-poppy azure-storage azure-memory omnia-values
 
 # A tenant's Azure side on your own Omnia install, described by
-# deploy/azure/site.yaml (see site.example.yaml). DRY_RUN=1 prints every write.
+# deploy/site.yaml (see deploy/azure/site.example.yaml). DRY_RUN=1 prints every write.
 #
 #   make azure-tenant WS=<tenant>          identity, Foundry access, workspace chart
 #   make azure-tenant-remove WS=<tenant>   uninstall it; databases, content and identity stay
@@ -106,7 +106,7 @@ azure-memory:
 	@deploy/azure/memory.sh
 
 # The Omnia Helm values the demo needs on your install (trusted issuers, default
-# exposure), from deploy/azure/site.yaml into out/omnia-values.yaml. Prints the
+# exposure), from deploy/site.yaml into out/omnia-values.yaml. Prints the
 # hosts your install's certificate must cover.
 omnia-values:
 	@deploy/azure/omnia-values.sh

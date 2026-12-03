@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/AltairaLabs/omnia-demo/deploy/scripttest"
+
 	"gopkg.in/yaml.v3"
 )
 
@@ -221,7 +223,7 @@ func TestSiteValuesMemoryBlock(t *testing.T) {
 
 func TestSiteValuesWithoutMemoryBlockTurnsMemoryOff(t *testing.T) {
 	for _, tenant := range []string{"larkmere-mutual", "wrenmoor-energy"} {
-		_, out, err := runScript(t, `d="$(mktemp -d)"; yq e 'del(.memory)' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
+		_, out, err := scripttest.Run(t, `d="$(mktemp -d)"; yq e 'del(.azure.memory)' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
 export SITE="$d/site.yaml"; bash ./site-values.sh `+tenant, nil, nil)
 		if err != nil {
 			t.Fatal(err, out)

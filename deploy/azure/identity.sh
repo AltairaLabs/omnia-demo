@@ -19,16 +19,18 @@ if [ -z "$tenant" ]; then
   exit 1
 fi
 
-# shellcheck source=lib.sh
-source "$here/lib.sh"
+# shellcheck source=../lib/lib.sh
+source "$here/../lib/lib.sh"
+# shellcheck source=az.sh
+source "$here/az.sh"
 
 # Everything is read, and every required value resolved, before the first
 # write. These run at the top level (not inside $(...) functions) so that a
 # failure stops the script: bash clears errexit inside a command substitution.
-rg="$(site_req identityResourceGroup)"
-aks_rg="$(site_req aks.resourceGroup)"
-aks_name="$(site_req aks.name)"
-mi="$(site_req identityNamePrefix)-$tenant"
+rg="$(site_req azure.identityResourceGroup)"
+aks_rg="$(site_req azure.aks.resourceGroup)"
+aks_name="$(site_req azure.aks.name)"
+mi="$(site_req azure.identityNamePrefix)-$tenant"
 
 client_id="$(identity_lookup "$rg" "$mi" clientId "$tenant")" || exit 1
 tenant_id="$(azm account show --query tenantId -o tsv)"

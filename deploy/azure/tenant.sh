@@ -31,8 +31,10 @@ if [ -z "$tenant" ]; then
   exit 1
 fi
 
-# shellcheck source=lib.sh
-source "$here/lib.sh"
+# shellcheck source=../lib/lib.sh
+source "$here/../lib/lib.sh"
+# shellcheck source=az.sh
+source "$here/az.sh"
 
 omnia_ns="$(site_req omnia.namespace)"
 release="workspace-$tenant"
@@ -64,24 +66,24 @@ values_file() {
     set_req .postgres.password.secretRef.name postgres.adminPassword.secret.name
     set_req .postgres.password.secretRef.key postgres.adminPassword.secret.key
   fi
-  set_req .foundry.endpoint foundry.endpoint
-  set_req .foundry.region foundry.region
-  if site_has foundry.providers; then
-    yq -i '.foundry.providers = load(strenv(SITE)).foundry.providers' "$f" || exit 1
+  set_req .foundry.endpoint azure.foundry.endpoint
+  set_req .foundry.region azure.foundry.region
+  if site_has azure.foundry.providers; then
+    yq -i '.foundry.providers = load(strenv(SITE)).azure.foundry.providers' "$f" || exit 1
   fi
-  if site_has voice; then
-    set_req .voice.endpoint voice.endpoint
-    set_req .voice.region voice.region
-    if site_has voice.providers; then
-      yq -i '.voice.providers = load(strenv(SITE)).voice.providers' "$f" || exit 1
+  if site_has azure.voice; then
+    set_req .voice.endpoint azure.voice.endpoint
+    set_req .voice.region azure.voice.region
+    if site_has azure.voice.providers; then
+      yq -i '.voice.providers = load(strenv(SITE)).azure.voice.providers' "$f" || exit 1
     fi
   fi
-  # The chart's volume is on by default; without an nfs block there is none.
-  if site_has nfs; then
+  # The chart's volume is on by default; without an azure.nfs block there is none.
+  if site_has azure.nfs; then
     yq -i '.nfs.enabled = true' "$f" || exit 1
-    set_req .nfs.storageAccount nfs.storageAccount
+    set_req .nfs.storageAccount azure.nfs.storageAccount
     for k in shareName storageClass size rootClaim; do
-      if site_has "nfs.$k"; then set_req ".nfs.$k" "nfs.$k"; fi
+      if site_has "azure.nfs.$k"; then set_req ".nfs.$k" "azure.nfs.$k"; fi
     done
   else
     yq -i '.nfs.enabled = false' "$f" || exit 1
@@ -105,12 +107,12 @@ if [ "$mode" = "remove" ]; then
   exit 0
 fi
 
-rg="$(site_req identityResourceGroup)"
-location="$(site_req location)"
-mi="$(site_req identityNamePrefix)-$tenant"
-foundry_id="$(site_req foundry.accountId)"
+rg="$(site_req azure.identityResourceGroup)"
+location="$(site_req azure.location)"
+mi="$(site_req azure.identityNamePrefix)-$tenant"
+foundry_id="$(site_req azure.foundry.accountId)"
 voice_id=""
-if site_has voice; then voice_id="$(site_req voice.accountId)"; fi
+if site_has azure.voice; then voice_id="$(site_req azure.voice.accountId)"; fi
 # Fail on a missing field before anything is created: the values are built
 # only after the identity exists, so check them now (the file is discarded).
 probe="$(values_file placeholder placeholder)" || exit 1

@@ -1,10 +1,10 @@
 # Fake az, kubectl and helm
 
 These are not the real tools. Each is a two-line bash script that hands its
-arguments to `../fake.sh`, so the Go tests in `deploy/azure` can run the deploy
+arguments to `../fake.sh`, so the Go tests under `deploy/` can run the deploy
 scripts without touching a cloud account or a cluster.
 
-`runScript` (in `azure_test.go`) puts this directory first on `PATH`, then runs
+`scripttest.Run` (in `deploy/scripttest`) puts this directory first on `PATH`, then runs
 a script under bash. Every `az`, `kubectl` or `helm` call the script makes lands
 here instead. `fake.sh` then:
 

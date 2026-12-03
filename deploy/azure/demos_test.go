@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/AltairaLabs/omnia-demo/deploy/scripttest"
+
 	"gopkg.in/yaml.v3"
 )
 
@@ -97,15 +99,15 @@ func TestSiteValuesMissingFieldNamesIt(t *testing.T) {
 	for _, c := range []struct{ del, tenant, field string }{
 		{"del(.ownerGroups)", "halvern-research", "ownerGroups"},
 		{"del(.dns.zone)", "larkmere-mutual", "dns.zone"},
-		{"del(.keyVault.name)", "larkmere-mutual", "keyVault.name"},
+		{"del(.azure.keyVault.name)", "larkmere-mutual", "azure.keyVault.name"},
 		{"del(.poppy.upstream.issuer)", "larkmere-mutual", "poppy.upstream.issuer"},
 		{"del(.poppy.companies.larkmere-mutual.clientID)", "larkmere-mutual", "poppy.companies.larkmere-mutual.clientID"},
 		{"del(.dashboardHost)", "halvern-partners", "dashboardHost"},
 		{"del(.gateway.name)", "halvern-partners", "gateway.name"},
 	} {
-		_, out, err := runScript(t, `d="$(mktemp -d)"; yq e '`+c.del+`' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
+		_, out, err := scripttest.Run(t, `d="$(mktemp -d)"; yq e '`+c.del+`' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
 export SITE="$d/site.yaml"; bash ./site-values.sh `+c.tenant, nil, nil)
-		if exitCode(err) != 1 || !strings.Contains(out, "site.yaml: "+c.field+" is required") {
+		if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "site.yaml: "+c.field+" is required") {
 			t.Errorf("%s: want exit 1 naming %s, got %v %q", c.del, c.field, err, out)
 		}
 	}
@@ -129,10 +131,10 @@ func TestSiteValuesHasNoCommittedTenant(t *testing.T) {
 	cmd := exec.Command("git", "-C", "../..", "grep", "-n", "-E", forbiddenValues(), "--",
 		"profiles", "charts", "Makefile", "deploy")
 	out, err := cmd.CombinedOutput()
-	if exitCode(err) == 1 {
+	if scripttest.ExitCode(err) == 1 {
 		return // no match
 	}
-	t.Errorf("committed tenant values (git grep exit %d):\n%s", exitCode(err), out)
+	t.Errorf("committed tenant values (git grep exit %d):\n%s", scripttest.ExitCode(err), out)
 }
 
 // renderTenant renders a tenant with the identity flags make demos passes.
@@ -198,8 +200,8 @@ func TestRenderedTenantsUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains("\n"+string(ours), "\nmemory:") {
-		ours = append(ours, []byte("\nmemory:\n  storageAccount: stplaceholder\n  resourceGroup: rg-placeholder\n")...)
+	if string(yqEdit(t, ours, `.azure.memory != null`)) != "true\n" {
+		ours = yqEdit(t, ours, `.azure.memory = {"storageAccount": "stplaceholder", "resourceGroup": "rg-placeholder"}`)
 	}
 	// gateway.sectionName is required now, and BASE_REF's profiles set none. When
 	// site-ours has none, a placeholder is added and its two outputs are dropped
@@ -365,7 +367,7 @@ func builderFixtures() map[string]string {
 }
 
 func TestBuilderUsesSiteChart(t *testing.T) {
-	log, out, err := runScript(t, builderScript, siteEnv("site-full.yaml"), builderFixtures())
+	log, out, err := scripttest.Run(t, builderScript, siteEnv("site-full.yaml"), builderFixtures())
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -400,7 +402,7 @@ func TestBuilderUsesSiteChart(t *testing.T) {
 }
 
 func TestBuilderWithoutSandboxImage(t *testing.T) {
-	log, out, err := runScript(t, `d="$(mktemp -d)"; yq e 'del(.builder.sandboxImage)' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
+	log, out, err := scripttest.Run(t, `d="$(mktemp -d)"; yq e 'del(.builder.sandboxImage)' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
 export SITE="$d/site.yaml"; bash ./builder.sh larkmere-mutual azure-gpt`, nil, builderFixtures())
 	if err != nil {
 		t.Fatal(err, out)
@@ -411,8 +413,8 @@ export SITE="$d/site.yaml"; bash ./builder.sh larkmere-mutual azure-gpt`, nil, b
 }
 
 func TestBuilderNeedsChart(t *testing.T) {
-	log, out, err := runScript(t, `export SITE="$PWD/testdata/site-min.yaml"; bash ./builder.sh larkmere-mutual azure-gpt`, nil, nil)
-	if exitCode(err) != 1 || !strings.Contains(out, "site.yaml: builder.chart is required") {
+	log, out, err := scripttest.Run(t, `export SITE="$PWD/testdata/site-min.yaml"; bash ./builder.sh larkmere-mutual azure-gpt`, nil, nil)
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "site.yaml: builder.chart is required") {
 		t.Errorf("want exit 1 naming builder.chart, got %v %q", err, out)
 	}
 	if len(log) != 0 {
@@ -437,7 +439,7 @@ bash ./demos.sh ${TENANT}
 `
 
 func TestDemosOrder(t *testing.T) {
-	log, out, err := runScript(t, demosScript, tenantEnv("site-full.yaml", nil), demosFixtures())
+	log, out, err := scripttest.Run(t, demosScript, tenantEnv("site-full.yaml", nil), demosFixtures())
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -472,7 +474,7 @@ func TestDemosOrder(t *testing.T) {
 }
 
 func TestDemosUsesImagesEnv(t *testing.T) {
-	log, out, err := runScript(t, `printf 'IMAGE_REGISTRY := r.example.com\nIMAGE_TAG := dev-1\n' > "$PWD/../../.images.test.env"; trap 'rm -f "$PWD/../../.images.test.env"' EXIT
+	log, out, err := scripttest.Run(t, `printf 'IMAGE_REGISTRY := r.example.com\nIMAGE_TAG := dev-1\n' > "$PWD/../../.images.test.env"; trap 'rm -f "$PWD/../../.images.test.env"' EXIT
 export IMAGE_ENV="$PWD/../../.images.test.env"
 `+demosScript, tenantEnv("site-full.yaml", nil), demosFixtures())
 	if err != nil {
@@ -490,7 +492,7 @@ export IMAGE_ENV="$PWD/../../.images.test.env"
 }
 
 func TestImagesReadsSite(t *testing.T) {
-	log, out, err := runScript(t, `export IMAGE_ENV="$(mktemp -d)/images.env"; export SITE="$PWD/testdata/site-full.yaml"
+	log, out, err := scripttest.Run(t, `export IMAGE_ENV="$(mktemp -d)/images.env"; export SITE="$PWD/testdata/site-full.yaml"
 bash ./images.sh a,ctx-a,a/Dockerfile b,.,b/Dockerfile
 cat "$IMAGE_ENV"`, nil, nil)
 	if err != nil {
@@ -506,8 +508,8 @@ cat "$IMAGE_ENV"`, nil, nil)
 }
 
 func TestImagesNeedsRegistry(t *testing.T) {
-	log, out, err := runScript(t, `export SITE="$PWD/testdata/site-min.yaml"; bash ./images.sh a,.,a/Dockerfile`, nil, nil)
-	if exitCode(err) != 1 || !strings.Contains(out, "site.yaml: images.registry is required") {
+	log, out, err := scripttest.Run(t, `export SITE="$PWD/testdata/site-min.yaml"; bash ./images.sh a,.,a/Dockerfile`, nil, nil)
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "site.yaml: images.registry is required") {
 		t.Errorf("want exit 1 naming images.registry, got %v %q", err, out)
 	}
 	if len(log) != 0 {

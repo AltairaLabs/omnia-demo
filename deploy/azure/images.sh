@@ -14,8 +14,10 @@ if [ "$#" -eq 0 ]; then
   exit 1
 fi
 
-# shellcheck source=lib.sh
-source "$here/lib.sh"
+# shellcheck source=../lib/lib.sh
+source "$here/../lib/lib.sh"
+# shellcheck source=az.sh
+source "$here/az.sh"
 
 acr="$(site_req images.registry)"
 server="$(site_req images.loginServer)"

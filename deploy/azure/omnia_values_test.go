@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/AltairaLabs/omnia-demo/deploy/scripttest"
 )
 
 // omniaValuesRun runs omnia-values.sh against a site fixture, writing to a
@@ -14,7 +16,7 @@ func omniaValuesRun(t *testing.T, site string) (out, file string) {
 	dest := filepath.Join(t.TempDir(), "o", "omnia-values.yaml")
 	script := `export SITE="$PWD/testdata/${SITEFILE}"; export OUT="` + dest + `"; bash ./omnia-values.sh
 `
-	_, out, err := runScript(t, script, siteEnv(site), nil)
+	_, out, err := scripttest.Run(t, script, siteEnv(site), nil)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -31,7 +33,7 @@ func yqRead(t *testing.T, doc, expr string) string {
 	if err := os.WriteFile(p, []byte(doc), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, out, err := runScript(t, `yq e '`+expr+`' '`+p+`'`, nil, nil)
+	_, out, err := scripttest.Run(t, `yq e '`+expr+`' '`+p+`'`, nil, nil)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -105,7 +107,7 @@ func TestOmniaValuesTLSHosts(t *testing.T) {
 }
 
 func TestOmniaValuesMissingGatewayFails(t *testing.T) {
-	_, out, err := runScript(t, `export SITE="$PWD/testdata/site-min.yaml"; export OUT="$(mktemp -d)/x.yaml"; bash ./omnia-values.sh`, nil, nil)
+	_, out, err := scripttest.Run(t, `export SITE="$PWD/testdata/site-min.yaml"; export OUT="$(mktemp -d)/x.yaml"; bash ./omnia-values.sh`, nil, nil)
 	if err == nil || !strings.Contains(out, "is required") {
 		t.Fatalf("want a required-field failure, got %v %s", err, out)
 	}

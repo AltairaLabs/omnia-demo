@@ -3,6 +3,8 @@ package azure
 import (
 	"strings"
 	"testing"
+
+	"github.com/AltairaLabs/omnia-demo/deploy/scripttest"
 )
 
 const identityScript = `export SITE="$PWD/testdata/${SITEFILE}"; bash ./identity.sh ${TENANT}
@@ -38,7 +40,7 @@ func subjects(names ...string) string {
 }
 
 func TestIdentityFederatesFixedAndAgents(t *testing.T) {
-	log, out, err := runScript(t, identityScript, identityEnv(nil),
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil),
 		identityFixtures("", "a-facade b-facade ", "cid-1"))
 	if err != nil {
 		t.Fatal(err, out)
@@ -65,7 +67,7 @@ func TestIdentityFederatesFixedAndAgents(t *testing.T) {
 
 func TestIdentityPrunesOnlyGoneFacades(t *testing.T) {
 	have := subjects("a-facade", "gone-facade", "eval-worker")
-	log, out, err := runScript(t, identityScript, identityEnv(nil),
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil),
 		identityFixtures(have, "a-facade ", "cid-1"))
 	if err != nil {
 		t.Fatal(err, out)
@@ -84,7 +86,7 @@ func TestIdentityPrunesOnlyGoneFacades(t *testing.T) {
 }
 
 func TestIdentityPrunesBeforeCreating(t *testing.T) {
-	log, out, err := runScript(t, identityScript, identityEnv(nil),
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil),
 		identityFixtures(subjects("gone-facade"), "a-facade ", "cid-1"))
 	if err != nil {
 		t.Fatal(err, out)
@@ -105,7 +107,7 @@ func TestIdentityPrunesBeforeCreating(t *testing.T) {
 
 func TestIdentityPruneIgnoresForeignAndNonFacadeSubjects(t *testing.T) {
 	have := "system:serviceaccount:other-ns:x-facade\n" + subjects("foo-bar")
-	log, out, err := runScript(t, identityScript, identityEnv(nil),
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil),
 		identityFixtures(have, "", "cid-1"))
 	if err != nil {
 		t.Fatal(err, out)
@@ -117,7 +119,7 @@ func TestIdentityPruneIgnoresForeignAndNonFacadeSubjects(t *testing.T) {
 
 func TestIdentityEmptyAgentListPrunesFacades(t *testing.T) {
 	// A successful, empty list is real: every *-facade credential goes.
-	log, out, err := runScript(t, identityScript, identityEnv(nil),
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil),
 		identityFixtures(subjects("x-facade", "arena-worker"), "", "cid-1"))
 	if err != nil {
 		t.Fatal(err, out)
@@ -128,7 +130,7 @@ func TestIdentityEmptyAgentListPrunesFacades(t *testing.T) {
 }
 
 func TestIdentityAbortsWhenAgentListFails(t *testing.T) {
-	log, out, err := runScript(t, identityScript, identityEnv(map[string]string{
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{
 		"FAKE_FAIL": "kubectl * get agentruntime*",
 	}), identityFixtures(subjects("a-facade", "gone-facade"), "a-facade ", "cid-1"))
 	if err == nil {
@@ -145,7 +147,7 @@ func TestIdentityAbortsWhenAgentListFails(t *testing.T) {
 func TestIdentityIdempotent(t *testing.T) {
 	have := subjects("arena-worker", "eval-worker", "memory-ingest", "memory-larkmere-mutual-default",
 		"privacy-larkmere-mutual", "omnia-identity-foundry", "a-facade", "b-facade")
-	log, out, err := runScript(t, identityScript, identityEnv(nil),
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil),
 		identityFixtures(have, "a-facade b-facade ", "cid-1"))
 	if err != nil {
 		t.Fatal(err, out)
@@ -155,7 +157,7 @@ func TestIdentityIdempotent(t *testing.T) {
 }
 
 func TestIdentityAnnotatesMemorySAWhenClientDiffers(t *testing.T) {
-	log, out, err := runScript(t, identityScript, identityEnv(nil),
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil),
 		identityFixtures("", "", "old-client"))
 	if err != nil {
 		t.Fatal(err, out)
@@ -174,7 +176,7 @@ func TestIdentityAnnotatesMemorySAWhenClientDiffers(t *testing.T) {
 }
 
 func TestIdentityLeavesMemoryWhenSAAbsent(t *testing.T) {
-	log, out, err := runScript(t, identityScript, identityEnv(map[string]string{
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{
 		"FAKE_FAIL": "kubectl * get sa*",
 	}), identityFixtures("", "", ""))
 	if err != nil {
@@ -187,7 +189,7 @@ func TestIdentityLeavesMemoryWhenSAAbsent(t *testing.T) {
 }
 
 func TestIdentityDryRun(t *testing.T) {
-	log, out, err := runScript(t, identityScript, identityEnv(map[string]string{"DRY_RUN": "1"}),
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{"DRY_RUN": "1"}),
 		identityFixtures(subjects("gone-facade"), "a-facade ", "old-client"))
 	if err != nil {
 		t.Fatal(err, out)
@@ -202,16 +204,16 @@ func TestIdentityDryRun(t *testing.T) {
 }
 
 func TestIdentityUsage(t *testing.T) {
-	_, out, err := runScript(t, `export SITE="$PWD/testdata/site-full.yaml"; bash ./identity.sh`, nil, nil)
-	if exitCode(err) != 1 || !strings.Contains(out, "usage") {
+	_, out, err := scripttest.Run(t, `export SITE="$PWD/testdata/site-full.yaml"; bash ./identity.sh`, nil, nil)
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "usage") {
 		t.Errorf("want usage error, got %v %q", err, out)
 	}
 }
 
 func TestIdentityMissingFieldStopsBeforeAnyCall(t *testing.T) {
-	log, out, err := runScript(t, `d="$(mktemp -d)"; yq e 'del(.aks.name)' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
+	log, out, err := scripttest.Run(t, `d="$(mktemp -d)"; yq e 'del(.azure.aks.name)' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
 export SITE="$d/site.yaml"; bash ./identity.sh larkmere-mutual`, nil, identityFixtures("", "", "cid-1"))
-	if exitCode(err) != 1 || !strings.Contains(out, "site.yaml: aks.name is required") {
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "site.yaml: azure.aks.name is required") {
 		t.Errorf("want exit 1 naming the field, got %v %q", err, out)
 	}
 	if len(log) != 0 {

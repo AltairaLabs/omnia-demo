@@ -11,7 +11,7 @@ set -euo pipefail
 #   hack/personal-agent-keys.sh --force   new keys
 #
 # The kube context is CONTEXT (or KUBE_CONTEXT) if set, else aks.kubeContext in
-# deploy/azure/site.yaml (SITE overrides the path).
+# deploy/site.yaml (SITE overrides the path).
 #
 # Order on a new install: make azure-tenant WS=ellens-assistant
 # (makes the namespace), then this script, then make demos. The Deployment
@@ -58,12 +58,12 @@ for arg in "$@"; do
   esac
 done
 
-SITE_FILE="${SITE:-deploy/azure/site.yaml}"
+SITE_FILE="${SITE:-deploy/site.yaml}"
 if [[ -z "${CONTEXT}" && -f "${SITE_FILE}" ]]; then
-  CONTEXT="$(yq e '.aks.kubeContext | select(. != null)' "${SITE_FILE}")"
+  CONTEXT="$(yq e '.kubeContext | select(. != null)' "${SITE_FILE}")"
 fi
 if [[ -z "${CONTEXT}" ]]; then
-  echo "no kube context: set CONTEXT, or aks.kubeContext in ${SITE_FILE}" >&2
+  echo "no kube context: set CONTEXT, or kubeContext in ${SITE_FILE}" >&2
   exit 2
 fi
 command -v openssl >/dev/null || { echo "openssl is required" >&2; exit 1; }

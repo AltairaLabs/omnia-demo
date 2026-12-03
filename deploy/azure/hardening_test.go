@@ -3,6 +3,8 @@ package azure
 import (
 	"strings"
 	"testing"
+
+	"github.com/AltairaLabs/omnia-demo/deploy/scripttest"
 )
 
 // siteWith runs script after writing site-full.yaml with a yq edit applied to
@@ -17,7 +19,7 @@ export SITE="$d/site.yaml"; ` + script
 // A dry run records nothing: .images.env names the tag that make demos deploys,
 // and a tag that was never built would be deployed next.
 func TestImagesDryRunDoesNotWriteTheEnvFile(t *testing.T) {
-	log, out, err := runScript(t, `export IMAGE_ENV="$(mktemp -d)/images.env"; export SITE="$PWD/testdata/site-full.yaml"
+	log, out, err := scripttest.Run(t, `export IMAGE_ENV="$(mktemp -d)/images.env"; export SITE="$PWD/testdata/site-full.yaml"
 printf 'IMAGE_TAG := old\n' > "$IMAGE_ENV"
 bash ./images.sh a,ctx-a,a/Dockerfile
 echo "file: $(cat "$IMAGE_ENV")"`, map[string]string{"DRY_RUN": "1"}, nil)
@@ -39,7 +41,7 @@ echo "file: $(cat "$IMAGE_ENV")"`, map[string]string{"DRY_RUN": "1"}, nil)
 
 func TestTenantPassesDBAdminSecretInExternalSecretMode(t *testing.T) {
 	edit := `.postgres.adminPassword = {"externalSecret": {"clusterSecretStore": "store-x", "key": "k", "dbAdminSecret": "my-db-admin"}}`
-	r := runScriptFull(t, siteWithScript(edit, `bash ./tenant.sh --values larkmere-mutual cid-1 tenant-1`), nil, nil)
+	r := scripttest.RunFull(t, siteWithScript(edit, `bash ./tenant.sh --values larkmere-mutual cid-1 tenant-1`), nil, nil)
 	if r.Err != nil {
 		t.Fatal(r.Err, r.Out)
 	}
@@ -51,7 +53,7 @@ func TestTenantPassesDBAdminSecretInExternalSecretMode(t *testing.T) {
 // Unset, the chart's own default (omnia-db-admin) stays: nothing is written.
 func TestTenantLeavesDBAdminSecretToTheChartByDefault(t *testing.T) {
 	edit := `.postgres.adminPassword = {"externalSecret": {"clusterSecretStore": "store-x", "key": "k"}}`
-	r := runScriptFull(t, siteWithScript(edit, `bash ./tenant.sh --values larkmere-mutual cid-1 tenant-1`), nil, nil)
+	r := scripttest.RunFull(t, siteWithScript(edit, `bash ./tenant.sh --values larkmere-mutual cid-1 tenant-1`), nil, nil)
 	if r.Err != nil {
 		t.Fatal(r.Err, r.Out)
 	}
@@ -64,7 +66,7 @@ func TestTenantLeavesDBAdminSecretToTheChartByDefault(t *testing.T) {
 
 func TestSiteValuesGuardrailFromSite(t *testing.T) {
 	edit := `.guardrail = {"clusterSecretStore": "store-x", "key": "gw-key"}`
-	r := runScriptFull(t, siteWithScript(edit, `bash ./site-values.sh larkmere-mutual`), nil, nil)
+	r := scripttest.RunFull(t, siteWithScript(edit, `bash ./site-values.sh larkmere-mutual`), nil, nil)
 	if r.Err != nil {
 		t.Fatal(r.Err, r.Out)
 	}
@@ -74,14 +76,14 @@ func TestSiteValuesGuardrailFromSite(t *testing.T) {
 		}
 	}
 	// Only the member assistant's tenant has the guardrail.
-	r = runScriptFull(t, siteWithScript(edit, `bash ./site-values.sh wrenmoor-energy`), nil, nil)
+	r = scripttest.RunFull(t, siteWithScript(edit, `bash ./site-values.sh wrenmoor-energy`), nil, nil)
 	if r.Err != nil || strings.Contains(r.Out, "guardrail") {
 		t.Errorf("wrenmoor must not get the guardrail: %v\n%s", r.Err, r.Out)
 	}
 }
 
 func TestSiteValuesNoGuardrailBlockNoGuardrail(t *testing.T) {
-	r := runScriptFull(t, siteWithScript(`del(.guardrail)`, `bash ./site-values.sh larkmere-mutual`), nil, nil)
+	r := scripttest.RunFull(t, siteWithScript(`del(.guardrail)`, `bash ./site-values.sh larkmere-mutual`), nil, nil)
 	if r.Err != nil {
 		t.Fatal(r.Err, r.Out)
 	}
@@ -91,8 +93,8 @@ func TestSiteValuesNoGuardrailBlockNoGuardrail(t *testing.T) {
 }
 
 func TestSiteValuesGuardrailNeedsItsFields(t *testing.T) {
-	_, out, err := runScript(t, siteWithScript(`.guardrail = {"clusterSecretStore": "store-x"}`, `bash ./site-values.sh larkmere-mutual`), nil, nil)
-	if exitCode(err) != 1 || !strings.Contains(out, "site.yaml: guardrail.key is required") {
+	_, out, err := scripttest.Run(t, siteWithScript(`.guardrail = {"clusterSecretStore": "store-x"}`, `bash ./site-values.sh larkmere-mutual`), nil, nil)
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "site.yaml: guardrail.key is required") {
 		t.Errorf("want exit 1 naming guardrail.key, got %v %q", err, out)
 	}
 }
@@ -110,7 +112,7 @@ func TestSiteValuesClientSecretNameFromSite(t *testing.T) {
 		t.Errorf("wrenmoor: %v\n%s", err, out)
 	}
 	// Unset, the profile's own name stands: nothing is emitted.
-	r := runScriptFull(t, siteWithScript(`del(.poppy.companies.larkmere-mutual.clientSecretName)`, `bash ./site-values.sh larkmere-mutual`), nil, nil)
+	r := scripttest.RunFull(t, siteWithScript(`del(.poppy.companies.larkmere-mutual.clientSecretName)`, `bash ./site-values.sh larkmere-mutual`), nil, nil)
 	if r.Err != nil || strings.Contains(r.Out, "clientSecretRef") {
 		t.Errorf("no site value, nothing emitted: %v\n%s", r.Err, r.Out)
 	}
@@ -118,8 +120,8 @@ func TestSiteValuesClientSecretNameFromSite(t *testing.T) {
 
 func TestSiteValuesNeedsGatewaySectionName(t *testing.T) {
 	for _, tenant := range []string{"larkmere-mutual", "wrenmoor-energy", "ellens-assistant", "halvern-partners"} {
-		_, out, err := runScript(t, siteWithScript(`del(.gateway.sectionName)`, `bash ./site-values.sh `+tenant), nil, nil)
-		if exitCode(err) != 1 || !strings.Contains(out, "site.yaml: gateway.sectionName is required") {
+		_, out, err := scripttest.Run(t, siteWithScript(`del(.gateway.sectionName)`, `bash ./site-values.sh `+tenant), nil, nil)
+		if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "site.yaml: gateway.sectionName is required") {
 			t.Errorf("%s: want exit 1 naming gateway.sectionName, got %v %q", tenant, err, out)
 		}
 	}
@@ -128,60 +130,60 @@ func TestSiteValuesNeedsGatewaySectionName(t *testing.T) {
 // --- friendly messages for a missing identity ------------------------------
 
 func TestIdentityNotFoundSaysToRunAzureTenant(t *testing.T) {
-	log, out, err := runScript(t, identityScript, identityEnv(map[string]string{
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{
 		"FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": identityNotFound,
 	}), identityFixtures("", "", "cid-1"))
-	if exitCode(err) != 1 || !strings.Contains(out, "not found") || !strings.Contains(out, "make azure-tenant WS=larkmere-mutual") {
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "not found") || !strings.Contains(out, "make azure-tenant WS=larkmere-mutual") {
 		t.Fatalf("want exit 1 with the friendly message, got %v %q", err, out)
 	}
 	assertNoWrites(t, log)
 }
 
 func TestIdentityOtherLookupFailureIsShownAsIs(t *testing.T) {
-	log, out, err := runScript(t, identityScript, identityEnv(map[string]string{
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{
 		"FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": "(AuthorizationFailed) no rights",
 	}), identityFixtures("", "", "cid-1"))
-	if exitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") || strings.Contains(out, "make azure-tenant") {
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") || strings.Contains(out, "make azure-tenant") {
 		t.Fatalf("want exit 1 showing the error and no advice to run azure-tenant, got %v %q", err, out)
 	}
 	assertNoWrites(t, log)
 }
 
 func TestPoppyIdentityNotFoundSaysToRunAzureTenant(t *testing.T) {
-	log, out, err := runScript(t, poppyScript, map[string]string{
+	log, out, err := scripttest.Run(t, poppyScript, map[string]string{
 		"SITEFILE": "site-full.yaml", "FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": identityNotFound,
 	}, poppyFixtures())
-	if exitCode(err) != 1 || !strings.Contains(out, "make azure-tenant WS=granted-a") {
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "make azure-tenant WS=granted-a") {
 		t.Fatalf("want exit 1 with the friendly message, got %v %q", err, out)
 	}
 	assertNoWrites(t, log)
 }
 
 func TestPoppyIdentityOtherFailureIsShownAsIs(t *testing.T) {
-	log, out, err := runScript(t, poppyScript, map[string]string{
+	log, out, err := scripttest.Run(t, poppyScript, map[string]string{
 		"SITEFILE": "site-full.yaml", "FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": "(AuthorizationFailed) no rights",
 	}, poppyFixtures())
-	if exitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") || strings.Contains(out, "make azure-tenant") {
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") || strings.Contains(out, "make azure-tenant") {
 		t.Fatalf("got %v %q", err, out)
 	}
 	assertNoWrites(t, log)
 }
 
 func TestMemoryIdentityNotFoundSaysToRunAzureTenant(t *testing.T) {
-	log, out, err := runScript(t, memScript, memEnv(memDocs(t), map[string]string{
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), map[string]string{
 		"FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": identityNotFound,
 	}), memFixtures())
-	if exitCode(err) != 1 || !strings.Contains(out, "make azure-tenant WS=mem-a") {
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "make azure-tenant WS=mem-a") {
 		t.Fatalf("want exit 1 with the friendly message, got %v %q", err, out)
 	}
 	assertNoWrites(t, log)
 }
 
 func TestMemoryIdentityOtherFailureIsShownAsIs(t *testing.T) {
-	log, out, err := runScript(t, memScript, memEnv(memDocs(t), map[string]string{
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), map[string]string{
 		"FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": "(AuthorizationFailed) no rights",
 	}), memFixtures())
-	if exitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") || strings.Contains(out, "make azure-tenant") {
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") || strings.Contains(out, "make azure-tenant") {
 		t.Fatalf("got %v %q", err, out)
 	}
 	assertNoWrites(t, log)
@@ -190,7 +192,7 @@ func TestMemoryIdentityOtherFailureIsShownAsIs(t *testing.T) {
 // --- identity: memory-ingest only where memory is on -----------------------
 
 func TestIdentityFederatesMemoryIngestOnlyForMemoryTenants(t *testing.T) {
-	log, out, err := runScript(t, identityScript, identityEnv(map[string]string{"TENANT": "halvern-research"}),
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{"TENANT": "halvern-research"}),
 		identityFixtures("", "", "cid-1"))
 	if err != nil {
 		t.Fatal(err, out)
@@ -202,7 +204,7 @@ func TestIdentityFederatesMemoryIngestOnlyForMemoryTenants(t *testing.T) {
 		t.Errorf("the other fixed SAs are still federated: %v", log)
 	}
 	// A tenant whose profile turns memory on keeps it.
-	log, _, err = runScript(t, identityScript, identityEnv(nil), identityFixtures("", "", "cid-1"))
+	log, _, err = scripttest.Run(t, identityScript, identityEnv(nil), identityFixtures("", "", "cid-1"))
 	if err != nil || count(log, "federated-credential create", "--subject "+identityPrefix+"memory-ingest ") != 1 {
 		t.Errorf("larkmere federates memory-ingest: %v %v", err, log)
 	}
@@ -215,7 +217,7 @@ const staleQuery = "*federated-credential_list*issuer!=*"
 func TestIdentityRecreatesACredentialWithAStaleIssuer(t *testing.T) {
 	fx := identityFixtures(subjects("a-facade", "eval-worker"), "a-facade ", "cid-1")
 	fx[staleQuery] = "cred-stale\t" + identityPrefix + "a-facade"
-	log, out, err := runScript(t, identityScript, identityEnv(nil), fx)
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -247,7 +249,7 @@ func TestIdentityRecreatesACredentialWithAStaleIssuer(t *testing.T) {
 func TestIdentityLeavesForeignStaleIssuerCredentialsAlone(t *testing.T) {
 	fx := identityFixtures("", "", "cid-1")
 	fx[staleQuery] = "cred-other\tsystem:serviceaccount:other-ns:x-facade"
-	log, out, err := runScript(t, identityScript, identityEnv(nil), fx)
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -259,7 +261,7 @@ func TestIdentityLeavesForeignStaleIssuerCredentialsAlone(t *testing.T) {
 func TestIdentityStaleIssuerDryRun(t *testing.T) {
 	fx := identityFixtures(subjects("a-facade"), "a-facade ", "cid-1")
 	fx[staleQuery] = "cred-stale\t" + identityPrefix + "a-facade"
-	log, out, err := runScript(t, identityScript, identityEnv(map[string]string{"DRY_RUN": "1"}), fx)
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{"DRY_RUN": "1"}), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -273,7 +275,7 @@ func TestIdentityStaleIssuerDryRun(t *testing.T) {
 
 func TestPoppyGatewayPublicIPSubscription(t *testing.T) {
 	const pipSub = "22222222-2222-2222-2222-222222222222"
-	log, out, err := runScript(t, `d="$(mktemp -d)"; yq e '.dns.gatewayPublicIP.subscription = "`+pipSub+`"' "$PWD/testdata/site-poppy-pip.yaml" > "$d/site.yaml"
+	log, out, err := scripttest.Run(t, `d="$(mktemp -d)"; yq e '.azure.dns.gatewayPublicIP.subscription = "`+pipSub+`"' "$PWD/testdata/site-poppy-pip.yaml" > "$d/site.yaml"
 export SITE="$d/site.yaml"; export PROFILES_DIR="$PWD/testdata/profiles"; bash ./poppy.sh`, nil, poppyFixtures())
 	if err != nil {
 		t.Fatal(err, out)

@@ -6,7 +6,7 @@
 #   hack/publish-document.sh demos/claims-triage/flood-claims.md larkmere-mutual member-guidance
 #
 # It uploads <file> to <tenant>-documents/<folder>/<basename> in the storage
-# account named by memory.storageAccount in deploy/azure/site.yaml (SITE
+# account named by azure.memory.storageAccount in deploy/site.yaml (SITE
 # overrides the path), then starts a run of the tenant's memory-ingest CronJob
 # instead of waiting for the hourly one. Entra ID only (--auth-mode login): you
 # need Storage Blob Data Contributor on the account, as for `make azure-memory`.
@@ -15,7 +15,7 @@
 # editor adding a document. The file is not in memory-documents/, so the next
 # `make azure-memory` removes it again; that is the reset.
 #
-# The kube context is aks.kubeContext in site.yaml, the cluster of the install
+# The kube context is kubeContext in site.yaml, the cluster of the install
 # whose storage account this writes to, unless CONTEXT is set explicitly. An
 # ambient KUBE_CONTEXT is ignored: a shell left pointing at another cluster
 # would start the run there. An upload whose content is already in the blob is
@@ -25,19 +25,21 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# shellcheck source=../deploy/azure/lib.sh
-source "$here/../deploy/azure/lib.sh"
+# shellcheck source=../deploy/lib/lib.sh
+source "$here/../deploy/lib/lib.sh"
+# shellcheck source=../deploy/azure/az.sh
+source "$here/../deploy/azure/az.sh"
 
 file="${1:?usage: hack/publish-document.sh <file> <tenant> <folder>}"
 tenant="${2:?usage: hack/publish-document.sh <file> <tenant> <folder>}"
 folder="${3:?usage: hack/publish-document.sh <file> <tenant> <folder>}"
 
 [ -f "$file" ] || { echo "no such file: $file" >&2; exit 2; }
-if ! site_has memory; then
-  echo "site.yaml has no memory block: there is no document store to publish to" >&2
+if ! site_has azure.memory; then
+  echo "site.yaml has no azure.memory block: there is no document store to publish to" >&2
   exit 2
 fi
-acct="$(site_req memory.storageAccount)"
+acct="$(site_req azure.memory.storageAccount)"
 
 if [ -n "${CONTEXT:-}" ]; then
   KUBECTL=(kubectl --context "$CONTEXT")
