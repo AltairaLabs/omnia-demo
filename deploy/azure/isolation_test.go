@@ -205,7 +205,9 @@ func TestWorkspaceWithoutRedisRefusesSharedRedis(t *testing.T) {
 }
 
 // The Halvern catalogue proxies to a site in each other tenant. Each of those
-// tenants admits just that pod, from just that namespace, on just that port.
+// tenants admits just that pod, from just that namespace, on the site's port
+// and on HBONE (15008): the tenants are ambient with a waypoint, so meshed
+// traffic reaches the waypoint on 15008, never the site's port.
 func TestCatalogueAllowFromIsNarrow(t *testing.T) {
 	for _, tenant := range []string{"larkmere-mutual", "wrenmoor-energy", "ellens-assistant"} {
 		np := path(workspaceOf(t, mustRenderTenantSite(t, tenant)), "spec", "networkPolicy")
@@ -220,8 +222,8 @@ func TestCatalogueAllowFromIsNarrow(t *testing.T) {
 		if len(peers) != 1 ||
 			path(peers[0], "namespaceSelector", "matchLabels", "kubernetes.io/metadata.name") != "halvern-partners" ||
 			path(peers[0], "podSelector", "matchLabels", "app.kubernetes.io/name") != "demo-catalogue" ||
-			len(ports) != 1 || path(ports[0], "port") != 8080 {
-			t.Errorf("%s: allowFrom must be the halvern-partners demo-catalogue pod on 8080 only: %v", tenant, r)
+			len(ports) != 2 || path(ports[0], "port") != 8080 || path(ports[1], "port") != 15008 {
+			t.Errorf("%s: allowFrom must be the halvern-partners demo-catalogue pod on 8080 and HBONE 15008 only: %v", tenant, r)
 		}
 	}
 	for _, tenant := range []string{"halvern-partners", "halvern-research"} {
