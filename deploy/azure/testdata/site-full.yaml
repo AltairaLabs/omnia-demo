@@ -10,6 +10,7 @@ aks:
 postgres:
   host: pg.example.com
   adminLogin: pgadmin
+  cidr: 10.9.4.0/28
   adminPassword:
     secret:
       name: pg-admin

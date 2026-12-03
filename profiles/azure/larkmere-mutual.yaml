@@ -3,6 +3,21 @@
 workspace:
   displayName: Larkmere Mutual
   description: Mutual insurer and lender. Mortgage underwriting, claims triage and member card support.
+  # Isolation admits the Halvern catalogue (halvern-partners.yaml,
+  # catalogue.proxies), which serves this tenant's site behind the dashboard
+  # sign-in: that pod, from that namespace, on the site's port only.
+  networkPolicy:
+    allowFrom:
+      - peers:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: halvern-partners
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/name: demo-catalogue
+        ports:
+          - port: 8080
+            protocol: TCP
   # Agents authenticate as the workspace's cloud identity (Omnia #4052), so
   # Dreaming's replay agents reach Foundry too.
   cloudIdentity:

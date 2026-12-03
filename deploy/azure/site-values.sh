@@ -75,7 +75,11 @@ if [ "$tenant" = larkmere-mutual ] && site_has guardrail; then
   guard_key="$(site_req guardrail.key)"
 fi
 
-yq e -n '.workspace.roleBindings = [{"groups": load(strenv(SITE)).ownerGroups, "role": "owner"}]'
+# The Postgres subnet, the one private range an isolated workspace may send to.
+# Optional here; the chart refuses to isolate a workspace without it.
+pg_cidr="$(site_get postgres.cidr)"
+PG_CIDR="$pg_cidr" yq e -n '.workspace.roleBindings = [{"groups": load(strenv(SITE)).ownerGroups, "role": "owner"}]
+  | (select(strenv(PG_CIDR) != "") | .workspace.postgresCIDR = strenv(PG_CIDR))'
 
 if [ -n "$guard_store" ]; then
   STORE="$guard_store" KEY="$guard_key" \

@@ -15,9 +15,8 @@
 #     HTTPS: the Companies' facades fetch agent.json and jwks.json from
 #     https://{{ $host }}, and the service reaches the Companies at their own
 #     domains. But its store (Ellen's User IDs and conversations, keys pa:*)
-#     is redisURL, by default the demo's shared, unauthenticated Redis that
-#     the Companies' agents also use: any pod that reaches it can read or
-#     alter them. Its keys are in a cluster Secret (personal-agent-identity),
+#     is the workspace's own Redis (password-protected, reachable only from
+#     this tenant's namespace and Omnia's). Its keys are in a cluster Secret (personal-agent-identity),
 #     not an HSM, and it has one user, Ellen Whitcomb.
 #
 # ONE replica: each open conversation has a background Reader in this
@@ -64,9 +63,10 @@ spec:
             - {{ join "," $pa.knownCompanies | quote }}
             - --identity-dir
             - /var/run/personal-agent/identity
-            {{- with $pa.redisURL }}
+            {{- if $pa.redis }}
+            # Kubernetes expands $(REDIS_URL) from the env below.
             - --redis-url
-            - {{ . | quote }}
+            - $(REDIS_URL)
             - --token-key-file
             - /var/run/personal-agent/token/token.key
             {{- end }}
@@ -74,6 +74,15 @@ spec:
             - --test-identity-dir
             - /var/run/personal-agent/test-identity
             {{- end }}
+          {{- if $pa.redis }}
+          env:
+            # The workspace's own Redis (values: redis.secretName).
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "omnia-demo.redisSecret" $ }}
+                  key: url
+          {{- end }}
           ports:
             - name: http
               containerPort: 8080
@@ -85,7 +94,7 @@ spec:
             - name: identity
               mountPath: /var/run/personal-agent/identity
               readOnly: true
-            {{- if $pa.redisURL }}
+            {{- if $pa.redis }}
             - name: token-key
               mountPath: /var/run/personal-agent/token
               readOnly: true
@@ -118,7 +127,7 @@ spec:
         # token.key, from hack/personal-agent-keys.sh. Mounted whenever tokens
         # are kept in Redis (the flag is required with --redis-url). Never made
         # by the chart either.
-        {{- if $pa.redisURL }}
+        {{- if $pa.redis }}
         - name: token-key
           secret:
             secretName: {{ $pa.tokenKeySecret }}
