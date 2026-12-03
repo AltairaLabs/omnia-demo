@@ -5,8 +5,8 @@ This chart is an add-on for an existing Omnia installation. With
 public example ingestion service against a private Azure Blob container holding
 the company's documents. It does not install or copy Omnia's private templates.
 `memory.enabled` defaults to `false`: set `memory.blob.accountURL` and
-`memory.blob.container` and turn it on (on Azure, `deploy/azure/site-values.sh`
-does that from the `memory` block of `site.yaml`).
+`memory.blob.container` and turn it on (`deploy/lib/site-values.sh` does that
+from the cloud's answer; on Azure, the `azure.memory` block of `site.yaml`).
 
 Install Omnia separately, with Enterprise institutional ingestion enabled, then
 install this chart:

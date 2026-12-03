@@ -1,0 +1,211 @@
+package lib
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/AltairaLabs/omnia-demo/deploy/scripttest"
+)
+
+// siteValues runs site-values.sh for tenant on the fake cloud, with the site
+// edited by edit ("." for none). It returns the combined output.
+func siteValues(t *testing.T, edit, tenant string) (log []string, out string, err error) {
+	t.Helper()
+	return scripttest.Run(t, inTree(edit, `bash ./site-values.sh `+tenant), nil, nil)
+}
+
+func mustSiteValues(t *testing.T, tenant string) string {
+	t.Helper()
+	_, out, err := siteValues(t, ".", tenant)
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	return out
+}
+
+func TestSiteValuesLarkmere(t *testing.T) {
+	out := mustSiteValues(t, "larkmere-mutual")
+	for _, want := range []string{
+		"00000000-0000-0000-0000-000000000001",
+		"role: owner",
+		"domain: larkmere.demo.example.com",
+		"https://assistant.demo.example.com/agent.json",
+		"issuer: https://auth.larkmere.demo.example.com",
+		"issuer: https://idp.example.com/",
+		"clientID: client-larkmere",
+		"https://larkmere.demo.example.com",
+		"audience: https://larkmere.demo.example.com/api",
+		"gatewayName: omnia",
+		"gatewayNamespace: omnia",
+		"gatewaySectionName: https",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("overlay lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+// A Poppy Company's KMS values are the cloud's (cloud_kms_values), merged into
+// its poppy block: one poppy key, the account's audience beside the key's URL.
+func TestSiteValuesKMSFromTheCloud(t *testing.T) {
+	for _, tenant := range []string{"larkmere-mutual", "wrenmoor-energy"} {
+		log, out, err := siteValues(t, ".", tenant)
+		if err != nil {
+			t.Fatal(err, out)
+		}
+		if indexOf(log, "hook cloud_kms_values "+tenant) < 0 {
+			t.Errorf("%s: cloud_kms_values not called: %v", tenant, log)
+		}
+		if strings.Count(out, "\npoppy:") != 1 || !strings.Contains(out, "account:\n    audience: ") ||
+			!strings.Contains(out, "encryption:\n      vaultURL: https://kms.example.com/") {
+			t.Errorf("%s: want one poppy block with the cloud's vaultURL:\n%s", tenant, out)
+		}
+	}
+	for _, tenant := range []string{"ellens-assistant", "halvern-partners", "halvern-research"} {
+		log, out, err := siteValues(t, ".", tenant)
+		if err != nil || indexOf(log, "cloud_kms_values") >= 0 || strings.Contains(out, "vaultURL") {
+			t.Errorf("%s is no Poppy Company, so no KMS: %v %v\n%s", tenant, err, log, out)
+		}
+	}
+}
+
+// A failing KMS hook (a missing site field) stops the script before it prints.
+func TestSiteValuesKMSFailureStops(t *testing.T) {
+	_, out, err := scripttest.Run(t, inTree(".", `bash ./site-values.sh larkmere-mutual`), map[string]string{"FAKE_HOOK_FAIL": "cloud_kms_values"}, nil)
+	if scripttest.ExitCode(err) != 1 || strings.Contains(out, "roleBindings") {
+		t.Errorf("want exit 1 and nothing printed, got %v %q", err, out)
+	}
+}
+
+func TestSiteValuesEllensAndHalvern(t *testing.T) {
+	out := mustSiteValues(t, "ellens-assistant")
+	for _, want := range []string{"host: assistant.demo.example.com", "larkmere.demo.example.com", "wrenmoor.demo.example.com"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("ellens overlay lacks %q:\n%s", want, out)
+		}
+	}
+	out = mustSiteValues(t, "halvern-partners")
+	for _, want := range []string{"name: omnia", "namespace: omnia", "dashboard.demo.example.com"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("halvern overlay lacks %q:\n%s", want, out)
+		}
+	}
+	out = mustSiteValues(t, "halvern-research")
+	if strings.Contains(out, "poppy") || strings.Contains(out, "catalogue") {
+		t.Errorf("research gets only the owners:\n%s", out)
+	}
+}
+
+func TestSiteValuesMissingFieldNamesIt(t *testing.T) {
+	for _, c := range []struct{ del, tenant, field string }{
+		{"del(.ownerGroups)", "halvern-research", "ownerGroups"},
+		{"del(.dns.zone)", "larkmere-mutual", "dns.zone"},
+		{"del(.poppy.upstream.issuer)", "larkmere-mutual", "poppy.upstream.issuer"},
+		{"del(.poppy.companies.larkmere-mutual.clientID)", "larkmere-mutual", "poppy.companies.larkmere-mutual.clientID"},
+		{"del(.dashboardHost)", "halvern-partners", "dashboardHost"},
+		{"del(.gateway.name)", "halvern-partners", "gateway.name"},
+	} {
+		_, out, err := siteValues(t, c.del, c.tenant)
+		if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "site.yaml: "+c.field+" is required") {
+			t.Errorf("%s: want exit 1 naming %s, got %v %q", c.del, c.field, err, out)
+		}
+	}
+}
+
+func TestSiteValuesNeedsCloudHooks(t *testing.T) {
+	_, out, err := scripttest.Run(t, `export SITE="$PWD/testdata/site-min.yaml"; bash ./site-values.sh halvern-research`, nil, nil)
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "cloud other has no deploy/other/hooks.sh") || strings.Contains(out, "roleBindings") {
+		t.Errorf("want exit 1 naming deploy/other/hooks.sh, got %v %q", err, out)
+	}
+}
+
+// --- guardrail, client Secret names, gateway section -----------------------
+
+func TestSiteValuesGuardrailFromSite(t *testing.T) {
+	edit := `.guardrail = {"clusterSecretStore": "store-x", "key": "gw-key"}`
+	_, out, err := siteValues(t, edit, "larkmere-mutual")
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	for _, want := range []string{"guardrail:", "enabled: true", "clusterSecretStore: store-x", "keyVaultSecret: gw-key"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("overlay lacks %q:\n%s", want, out)
+		}
+	}
+	// Only the member assistant's tenant has the guardrail.
+	_, out, err = siteValues(t, edit, "wrenmoor-energy")
+	if err != nil || strings.Contains(out, "guardrail") {
+		t.Errorf("wrenmoor must not get the guardrail: %v\n%s", err, out)
+	}
+}
+
+func TestSiteValuesNoGuardrailBlockNoGuardrail(t *testing.T) {
+	_, out, err := siteValues(t, `del(.guardrail)`, "larkmere-mutual")
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	if strings.Contains(out, "guardrail") {
+		t.Errorf("no guardrail block, no guardrail:\n%s", out)
+	}
+}
+
+func TestSiteValuesGuardrailNeedsItsFields(t *testing.T) {
+	_, out, err := siteValues(t, `.guardrail = {"clusterSecretStore": "store-x"}`, "larkmere-mutual")
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "site.yaml: guardrail.key is required") {
+		t.Errorf("want exit 1 naming guardrail.key, got %v %q", err, out)
+	}
+}
+
+func TestSiteValuesClientSecretNameFromSite(t *testing.T) {
+	if out := mustSiteValues(t, "larkmere-mutual"); !strings.Contains(out, "clientSecretRef: larkmere-upstream") {
+		t.Errorf("clientSecretName not wired:\n%s", out)
+	}
+	if out := mustSiteValues(t, "wrenmoor-energy"); !strings.Contains(out, "clientSecretRef: wrenmoor-upstream") {
+		t.Errorf("wrenmoor:\n%s", out)
+	}
+	// Unset, the profile's own name stands: nothing is emitted.
+	_, out, err := siteValues(t, `del(.poppy.companies.larkmere-mutual.clientSecretName)`, "larkmere-mutual")
+	if err != nil || strings.Contains(out, "clientSecretRef") {
+		t.Errorf("no site value, nothing emitted: %v\n%s", err, out)
+	}
+}
+
+func TestSiteValuesNeedsGatewaySectionName(t *testing.T) {
+	for _, tenant := range []string{"larkmere-mutual", "wrenmoor-energy", "ellens-assistant", "halvern-partners"} {
+		_, out, err := siteValues(t, `del(.gateway.sectionName)`, tenant)
+		if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "site.yaml: gateway.sectionName is required") {
+			t.Errorf("%s: want exit 1 naming gateway.sectionName, got %v %q", tenant, err, out)
+		}
+	}
+}
+
+// --- memory: the cloud says where the documents are ------------------------
+
+func TestSiteValuesMemoryFromTheCloud(t *testing.T) {
+	for _, tenant := range []string{"larkmere-mutual", "wrenmoor-energy"} {
+		log, out, err := siteValues(t, ".", tenant)
+		if err != nil {
+			t.Fatal(err, out)
+		}
+		if indexOf(log, "hook cloud_memory_values "+tenant) < 0 {
+			t.Errorf("%s: cloud_memory_values not called: %v", tenant, log)
+		}
+		for _, want := range []string{"accountURL: https://docs.example.com", "container: " + tenant + "-documents"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s overlay lacks %q:\n%s", tenant, want, out)
+			}
+		}
+	}
+}
+
+func TestSiteValuesMemoryUntouchedForTenantsWithoutMemory(t *testing.T) {
+	for _, tenant := range []string{"ellens-assistant", "halvern-partners", "halvern-research"} {
+		log, out, err := siteValues(t, ".", tenant)
+		if err != nil {
+			t.Fatal(err, out)
+		}
+		if strings.Contains(out, "memory") || indexOf(log, "cloud_memory_values") >= 0 {
+			t.Errorf("%s has no memory in its profile, so none in its overlay:\n%s", tenant, out)
+		}
+	}
+}

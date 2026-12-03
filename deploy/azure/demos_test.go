@@ -15,15 +15,15 @@ import (
 
 var demoTenants = []string{"larkmere-mutual", "wrenmoor-energy", "ellens-assistant", "halvern-partners", "halvern-research"}
 
-// siteValues runs site-values.sh for a tenant against a site file and returns
-// its stdout and the combined output with the exit error.
+// siteValues runs deploy/lib/site-values.sh, with Azure's hooks, for a tenant
+// against a site file and returns its stdout, or its stderr with the error.
 func siteValues(t *testing.T, siteFile, tenant string) (string, error) {
 	t.Helper()
 	abs, err := filepath.Abs(siteFile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("bash", "./site-values.sh", tenant)
+	cmd := exec.Command("bash", "../lib/site-values.sh", tenant)
 	cmd.Env = append(os.Environ(), "SITE="+abs)
 	var out bytes.Buffer
 	cmd.Stdout = &out
@@ -34,78 +34,6 @@ func siteValues(t *testing.T, siteFile, tenant string) (string, error) {
 		return errb.String(), runErr
 	}
 	return out.String(), nil
-}
-
-func TestSiteValuesLarkmere(t *testing.T) {
-	out, err := siteValues(t, "testdata/site-full.yaml", "larkmere-mutual")
-	if err != nil {
-		t.Fatal(err, out)
-	}
-	for _, want := range []string{
-		"00000000-0000-0000-0000-000000000001",
-		"role: owner",
-		"domain: larkmere.demo.example.com",
-		"https://assistant.demo.example.com/agent.json",
-		"issuer: https://auth.larkmere.demo.example.com",
-		"issuer: https://idp.example.com/",
-		"clientID: client-larkmere",
-		"https://larkmere.demo.example.com",
-		"audience: https://larkmere.demo.example.com/api",
-		"vaultURL: https://kv-demo.vault.azure.net/",
-		"gatewayName: omnia",
-		"gatewayNamespace: omnia",
-		"gatewaySectionName: https",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("overlay lacks %q:\n%s", want, out)
-		}
-	}
-}
-
-func TestSiteValuesEllensAndHalvern(t *testing.T) {
-	out, err := siteValues(t, "testdata/site-full.yaml", "ellens-assistant")
-	if err != nil {
-		t.Fatal(err, out)
-	}
-	for _, want := range []string{"host: assistant.demo.example.com", "larkmere.demo.example.com", "wrenmoor.demo.example.com"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("ellens overlay lacks %q:\n%s", want, out)
-		}
-	}
-	out, err = siteValues(t, "testdata/site-full.yaml", "halvern-partners")
-	if err != nil {
-		t.Fatal(err, out)
-	}
-	for _, want := range []string{"name: omnia", "namespace: omnia", "dashboard.demo.example.com"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("halvern overlay lacks %q:\n%s", want, out)
-		}
-	}
-	out, err = siteValues(t, "testdata/site-full.yaml", "halvern-research")
-	if err != nil {
-		t.Fatal(err, out)
-	}
-	if strings.Contains(out, "poppy") || strings.Contains(out, "catalogue") {
-		t.Errorf("research gets only the owners:\n%s", out)
-	}
-}
-
-func TestSiteValuesMissingFieldNamesIt(t *testing.T) {
-	for _, c := range []struct{ del, tenant, field string }{
-		{"del(.ownerGroups)", "halvern-research", "ownerGroups"},
-		{"del(.dns.zone)", "larkmere-mutual", "dns.zone"},
-		{"del(.azure.keyVault.name)", "larkmere-mutual", "azure.keyVault.name"},
-		{"del(.poppy.upstream.issuer)", "larkmere-mutual", "poppy.upstream.issuer"},
-		{"del(.poppy.companies.larkmere-mutual.clientID)", "larkmere-mutual", "poppy.companies.larkmere-mutual.clientID"},
-		{"del(.dashboardHost)", "halvern-partners", "dashboardHost"},
-		{"del(.gateway.name)", "halvern-partners", "gateway.name"},
-	} {
-		_, out, err := scripttest.Run(t, `d="$(mktemp -d)"; yq e '`+c.del+`' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
-export SITE="$d/site.yaml"; bash ./site-values.sh `+c.tenant, nil, nil)
-		if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "site.yaml: "+c.field+" is required") {
-			t.Errorf("%s: want exit 1 naming %s, got %v %q", c.del, c.field, err, out)
-		}
-	}
 }
 
 // The values this repository must not carry. Built from pieces so this file
@@ -132,76 +60,6 @@ func TestSiteValuesHasNoCommittedTenant(t *testing.T) {
 	t.Errorf("committed tenant values (git grep exit %d):\n%s", scripttest.ExitCode(err), out)
 }
 
-const builderScript = `export SITE="$PWD/testdata/${SITEFILE}"; bash ./builder.sh larkmere-mutual azure-gpt
-`
-
-// A legacy facade credential and memory-api with native identity: the builder
-// federates only, so neither is touched.
-func builderFixtures() map[string]string {
-	return identityFixtures(creds("a-facade"), nativeSA)
-}
-
-func TestBuilderUsesSiteChart(t *testing.T) {
-	log, out, err := scripttest.Run(t, builderScript, siteEnv("site-full.yaml"), builderFixtures())
-	if err != nil {
-		t.Fatal(err, out)
-	}
-	assertContexts(t, log, testCtx, testSub)
-	helmAt := -1
-	for i, l := range log {
-		if strings.HasPrefix(l, "helm ") {
-			if helmAt != -1 {
-				t.Errorf("more than one helm call: %v", log)
-			}
-			helmAt = i
-		}
-	}
-	if helmAt != 0 {
-		t.Fatalf("helm call should be first: %v", log)
-	}
-	want := "helm --kube-context kind-demo upgrade --install arena-builder oci://registry.example.com/charts/omnia-arena-builder --version 0.0.0 "
-	if !strings.HasPrefix(log[0], want) {
-		t.Errorf("helm call = %q, want prefix %q", log[0], want)
-	}
-	for _, s := range []string{"-n larkmere-mutual", "--set provider.name=azure-gpt",
-		"--set sandbox.image.repository=registry.example.com/sandbox",
-		"--set-string sandbox.image.tag=dev", "--set-string sandbox.image.digest=sha256:abc"} {
-		if !strings.Contains(log[0], s) {
-			t.Errorf("helm call lacks %q: %s", s, log[0])
-		}
-	}
-	// identity.sh follows: the builder's agent runs on the workspace's cloud
-	// identity, so it is the one subject federated, and no facade.
-	if count(log[1:], "federated-credential create", "--subject system:serviceaccount:larkmere-mutual:omnia-identity-models ") != 1 ||
-		count(log, "federated-credential create", "facade") != 0 {
-		t.Errorf("identity did not run after the install: %v", log)
-	}
-	if count(log, "delete") != 0 || count(log, "annotate") != 0 {
-		t.Errorf("the builder pruned: %v", log)
-	}
-}
-
-func TestBuilderWithoutSandboxImage(t *testing.T) {
-	log, out, err := scripttest.Run(t, `d="$(mktemp -d)"; yq e 'del(.builder.sandboxImage)' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
-export SITE="$d/site.yaml"; bash ./builder.sh larkmere-mutual azure-gpt`, nil, builderFixtures())
-	if err != nil {
-		t.Fatal(err, out)
-	}
-	if strings.Contains(log[0], "sandbox") {
-		t.Errorf("no sandboxImage, no sandbox flags: %s", log[0])
-	}
-}
-
-func TestBuilderNeedsChart(t *testing.T) {
-	log, out, err := scripttest.Run(t, `export SITE="$PWD/testdata/site-min.yaml"; bash ./builder.sh larkmere-mutual azure-gpt`, nil, nil)
-	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "site.yaml: builder.chart is required") {
-		t.Errorf("want exit 1 naming builder.chart, got %v %q", err, out)
-	}
-	if len(log) != 0 {
-		t.Errorf("nothing runs before the field is checked: %v", log)
-	}
-}
-
 func demosFixtures() map[string]string {
 	fx := map[string]string{}
 	for k, v := range identityFixtures("", "") {
@@ -217,13 +75,14 @@ func demosFixtures() map[string]string {
 }
 
 const demosScript = `export SITE="$PWD/testdata/${SITEFILE}"; export CHART=../../charts/omnia-demo PROFILE_DIR=../../profiles
-bash ./demos.sh ${TENANT}
+bash ../lib/demos.sh ${TENANT}
 `
 
-// The workspace's identity in the cloud first (tenant.sh), its federation
-// (identity.sh), then the chart, which moves the agents onto the Workspace
-// cloud identity; only the prune of the old trust runs after it.
-func TestDemosOrder(t *testing.T) {
+// deploy/lib/demos.sh on Azure: the workspace's identity in the cloud first
+// (tenant.sh), its federation (identity.sh, cloud_before_chart), then the chart, which moves the agents onto the Workspace
+// cloud identity; only the prune of the old trust (cloud_after_chart) runs
+// after it.
+func TestDemosAzureOrder(t *testing.T) {
 	log, out, err := scripttest.Run(t, demosScript, tenantEnv("site-full.yaml", nil), demosFixtures())
 	if err != nil {
 		t.Fatal(err, out)
@@ -247,8 +106,8 @@ func TestDemosOrder(t *testing.T) {
 	if count(log[demoAt+1:], "helm") != 0 || count(log[demoAt+1:], "create") != 0 {
 		t.Errorf("only the prune runs after the chart: %v", log[demoAt+1:])
 	}
-	for _, s := range append([]string{"profiles/common.yaml", "profiles/larkmere-mutual.yaml",
-		"--set namespace=larkmere-mutual", "--wait --timeout 10m"}, demosIdentitySets...) {
+	for _, s := range []string{"profiles/common.yaml", "profiles/larkmere-mutual.yaml",
+		"--set namespace=larkmere-mutual", "--wait --timeout 10m"} {
 		if !strings.Contains(log[demoAt], s) {
 			t.Errorf("demo install lacks %q: %s", s, log[demoAt])
 		}
@@ -256,23 +115,11 @@ func TestDemosOrder(t *testing.T) {
 	if strings.Contains(log[demoAt], "runtimeIdentity") {
 		t.Errorf("agents keep native identity: %s", log[demoAt])
 	}
-	if n := strings.Count(log[demoAt], " -f "); n != 3 {
-		t.Errorf("want 3 -f (common, tenant, site overlay), got %d: %s", n, log[demoAt])
+	// common, tenant, the site's overlay, and cloud_tenant_values's identity
+	// values (TestTenantValuesFromConfigMap holds what they are).
+	if n := strings.Count(log[demoAt], " -f "); n != 4 {
+		t.Errorf("want 4 -f (common, tenant, site overlay, tenant values), got %d: %s", n, log[demoAt])
 	}
-}
-
-// What demos.sh passes from the ConfigMap: the cloud identity's ids, and the
-// native identity of the two pods that keep it (privacy-api for the Key Vault
-// key, the ingest CronJob for Blob).
-var demosIdentitySets = []string{
-	"--set-string workspace.cloudIdentity.azure.tenantID=tenant-1",
-	"--set-string workspace.cloudIdentity.azure.clientID=cid-1",
-	`--set-string workspace.privacyIdentity.serviceAccountAnnotations.azure\.workload\.identity/client-id=cid-1`,
-	`--set-string workspace.privacyIdentity.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=tenant-1`,
-	`--set-string workspace.privacyIdentity.podLabels.azure\.workload\.identity/use=true`,
-	`--set-string memory.serviceAccountAnnotations.azure\.workload\.identity/client-id=cid-1`,
-	`--set-string memory.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=tenant-1`,
-	`--set-string memory.podLabels.azure\.workload\.identity/use=true`,
 }
 
 // Omnia's migration order: the old trust (a facade credential, memory-api's
@@ -393,24 +240,6 @@ func TestPrivacyKeepsNativeIdentity(t *testing.T) {
 	}
 	if _, ok := d["ServiceAccount/privacy-identity"]; ok {
 		t.Error("halvern-research renders privacy-identity")
-	}
-}
-
-func TestDemosUsesImagesEnv(t *testing.T) {
-	log, out, err := scripttest.Run(t, `printf 'IMAGE_REGISTRY := r.example.com\nIMAGE_TAG := dev-1\n' > "$PWD/../../.images.test.env"; trap 'rm -f "$PWD/../../.images.test.env"' EXIT
-export IMAGE_ENV="$PWD/../../.images.test.env"
-`+demosScript, tenantEnv("site-full.yaml", nil), demosFixtures())
-	if err != nil {
-		t.Fatal(err, out)
-	}
-	found := false
-	for _, l := range log {
-		if strings.Contains(l, "upgrade --install larkmere-mutual ") {
-			found = strings.Contains(l, "--set-string images.registry=r.example.com --set-string images.tag=dev-1")
-		}
-	}
-	if !found {
-		t.Errorf("images from .images.env not passed: %v", log)
 	}
 }
 

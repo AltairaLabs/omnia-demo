@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Install the Arena builder (the agent behind Projects, Generate with AI and the
-# editor's Builder tab) into a tenant's namespace, then federate its identity.
+# editor's Builder tab) into a tenant's namespace, then make the trust it needs
+# (the cloud's cloud_before_chart hook, deploy/README.md).
 # The chart and version come from site.yaml (builder.chart, builder.version);
 # builder.sandboxImage, when set, overrides the sandbox image the chart pins.
 #
-#   deploy/azure/builder.sh <tenant> <provider>
+#   deploy/lib/builder.sh <tenant> <provider>
 #
 # <provider> is the Provider the builder agent runs on (it must exist in the
 # tenant). Release name arena-builder. DRY_RUN=1 prints the install instead of
@@ -20,10 +21,9 @@ if [ -z "$tenant" ] || [ -z "$provider" ]; then
   exit 1
 fi
 
-# shellcheck source=../lib/lib.sh
-source "$here/../lib/lib.sh"
-# shellcheck source=az.sh
-source "$here/az.sh"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+source_cloud_hooks
 
 chart="$(site_req builder.chart)"
 version="$(site_req builder.version)"
@@ -43,6 +43,6 @@ quiet=/dev/null
 if [ "${DRY_RUN:-0}" = "1" ]; then quiet=/dev/stdout; fi
 run "${HELM[@]}" upgrade --install arena-builder "$chart" "${args[@]}" >"$quiet"
 
-# Federate only, never --prune: this chart does not apply the Workspace, so
-# nothing here shows the workloads have left their old trust.
-bash "$here/identity.sh" "$tenant"
+# Before-chart trust only, never cloud_after_chart: this chart does not apply
+# the Workspace, so nothing here shows the workloads have left their old trust.
+cloud_before_chart "$tenant"

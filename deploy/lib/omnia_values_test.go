@@ -1,4 +1,4 @@
-package azure
+package lib
 
 import (
 	"os"

@@ -25,7 +25,7 @@ personalAgent:
   enabled: true
   # host (assistant.<your zone>) and knownCompanies, the Companies she has
   # accounts at (larkmere.<zone>, wrenmoor.<zone>), are set by
-  # deploy/azure/site-values.sh from site.yaml. The chart puts the same hosts in
+  # deploy/lib/site-values.sh from site.yaml. The chart puts the same hosts in
   # the assistant's prompt.
   # No pin: the sha-682590d build common.yaml pins predates the
   # personal-agent image, and the demo-sites image it pins has no

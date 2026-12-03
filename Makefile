@@ -8,8 +8,11 @@
 #
 # A cloud step (tenant, poppy, memory, storage, ...) runs
 # deploy/<cloud>/<step>.sh for the site's cloud; a cloud with no such script
-# fails with "<step> is not available on cloud <cloud>". Everything else here
-# (canary, research, smoke, lint) is the same on every cloud.
+# fails with "<step> is not available on cloud <cloud>". demos, builder,
+# omnia-values and lint run the same scripts on every cloud (deploy/lib),
+# which ask the cloud's deploy/<cloud>/hooks.sh what only it knows
+# (deploy/README.md); a cloud without hooks.sh fails naming it. Everything else
+# here (canary, research, smoke) is the same on every cloud.
 #
 #   make tenant WS=<tenant>             a tenant's cloud side, then its workspace chart
 #   make demos                          every tenant
@@ -75,6 +78,14 @@ endef
 define dispatch
 $(call need,$(1)); deploy/$(CLOUD)/$(1).sh
 endef
+# neutral,<script>: the shell to run deploy/lib/<script>.sh, the same on every
+# cloud, which first fails clearly when the site's cloud has no hooks.sh.
+define need_hooks
+test -f deploy/$(CLOUD)/hooks.sh || { echo "cloud $(CLOUD) has no deploy/$(CLOUD)/hooks.sh" >&2; exit 1; }
+endef
+define neutral
+$(call need_hooks); deploy/lib/$(1).sh
+endef
 
 # The last `make images` build, if any, is in .images.env (IMAGE_REGISTRY and
 # IMAGE_TAG). `make demos` reads it when its recipe runs, not when make starts,
@@ -133,15 +144,16 @@ memory:
 # exposure), from deploy/site.yaml into out/omnia-values.yaml. Prints the
 # hosts your install's certificate must cover.
 omnia-values:
-	@$(call dispatch,omnia-values)
+	@$(call neutral,omnia-values)
 
-# Per tenant: demos.sh makes its cloud side, federates the workspace's cloud
-# identity, and installs the chart with the profile and site-values.sh's overlay.
+# Per tenant: deploy/lib/demos.sh makes its cloud side (deploy/<cloud>/tenant.sh),
+# the trust its workloads need, and installs the chart with the profile,
+# site-values.sh's overlay and the cloud's tenant values.
 demos:
 	@set -euo pipefail; \
-	$(call need,demos); \
+	$(call need_hooks); \
 	for t in $(TENANTS); do \
-	  CHART=$(CHART) PROFILE_DIR=$(PROFILE_DIR) IMAGE_ENV=$(IMAGE_ENV) deploy/$(CLOUD)/demos.sh "$$t"; \
+	  CHART=$(CHART) PROFILE_DIR=$(PROFILE_DIR) IMAGE_ENV=$(IMAGE_ENV) deploy/lib/demos.sh "$$t"; \
 	done; \
 	echo "==> Demo tenants installed: $(TENANTS)"
 
@@ -262,9 +274,9 @@ build-loop-reset:
 	echo "==> $(BUILD_LOOP_NS) ready for a take"
 
 # The Arena builder (chart and version from site.yaml builder.*), then the
-# tenant's identity federation (identity.sh).
+# trust it needs (the cloud's cloud_before_chart).
 builder:
-	@$(call dispatch,builder) $(BUILDER_TENANT) $(BUILDER_PROVIDER)
+	@$(call neutral,builder) $(BUILDER_TENANT) $(BUILDER_PROVIDER)
 
 # The live smoke test (smoke/): each demo's runbook beats, driven through the
 # real dashboard Console in a browser and checked on what a person would see,
@@ -301,7 +313,7 @@ lint:
 	@helm lint $(CHART)
 	@set -euo pipefail; mkdir -p out; \
 	for t in $(TENANTS); do \
-	  $(call dispatch,site-values) "$$t" > "$(LINT_VALUES)"; \
+	  $(call neutral,site-values) "$$t" > "$(LINT_VALUES)"; \
 	  helm template "$$t" $(CHART) -f $(PROFILE_DIR)/common.yaml -f "$(PROFILE_DIR)/$$t.yaml" -f "$(LINT_VALUES)" --set namespace="$$t" \
 	    --set-string "workspace.cloudIdentity.azure.tenantID=lint" \
 	    --set-string "workspace.cloudIdentity.azure.clientID=lint" \

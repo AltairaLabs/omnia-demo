@@ -3,8 +3,9 @@
 # namespace, in two phases around the chart that moves the workloads onto the
 # Workspace cloud identity, in the order Omnia's "Move from per-agent
 # federation" gives: federate the new subject, apply the Workspace, and only
-# then remove the old trust. demos.sh and builder.sh run it; it is not a make
-# target. Idempotent.
+# then remove the old trust. hooks.sh runs it for deploy/lib's demos.sh and
+# builder.sh (cloud_before_chart, cloud_after_chart); it is not a make target.
+# Idempotent.
 #
 #   deploy/azure/identity.sh <tenant>           federate (before the chart)
 #   deploy/azure/identity.sh --prune <tenant>   prune (after the chart succeeds)
@@ -42,7 +43,7 @@ if [ "${1:-}" = "--prune" ]; then
 fi
 tenant="${1:-}"
 if [ -z "$tenant" ]; then
-  echo "usage: identity.sh [--prune] <tenant>   (run by demos.sh and builder.sh)" >&2
+  echo "usage: identity.sh [--prune] <tenant>   (run by hooks.sh)" >&2
   exit 1
 fi
 
@@ -90,7 +91,7 @@ all="$(azm identity federated-credential list -g "$rg" --identity-name "$mi" \
   --query '[].[name,subject]' -o tsv)"
 
 # What the tenant's profile uses. Memory is on only where the profile turns it
-# on and the site says where its documents are (site-values.sh turns it off
+# on and the site says where its documents are (cloud_memory_values turns it off
 # otherwise); the Key Vault key only where poppy.sh grants it (the same test).
 profile="${PROFILE_DIR:-$here/../../profiles}/$tenant.yaml"
 memory_on=0 kms_on=0

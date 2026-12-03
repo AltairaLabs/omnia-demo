@@ -69,8 +69,9 @@ workspace:
     podLabels: {}
 
 memory:
-  # Off until a Blob container is named: memory.blob below. On Azure,
-  # deploy/azure/site-values.sh turns it on from site.yaml's memory block.
+  # Off until a Blob container is named: memory.blob below.
+  # deploy/lib/site-values.sh sets it from the cloud (on Azure, site.yaml's
+  # azure.memory block).
   enabled: false
   # The workspace the documents are ingested into: its name or UID. Empty: the
   # chart's Workspace (workspace.name, else namespace). memory-api refuses any
@@ -984,7 +985,7 @@ poppy:
   omniaNamespace: omnia
   # -- The Gateway the Poppy, assistant and account-tool routes attach to: its
   # name, namespace and, when set, the listener (sectionName). Set from
-  # site.yaml's gateway by deploy/azure/site-values.sh.
+  # site.yaml's gateway by deploy/lib/site-values.sh.
   gatewayName: omnia-external
   gatewayNamespace: omnia
   gatewaySectionName: ""

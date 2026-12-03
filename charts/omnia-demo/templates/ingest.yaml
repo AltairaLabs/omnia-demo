@@ -51,7 +51,7 @@ spec:
                 - { name: MEMORY_API_URL, value: {{ include "omnia-demo.memoryURL" . | quote }} }
                 - { name: WORKSPACE_ID, value: {{ default (include "omnia-demo.workspaceName" .) .Values.memory.workspaceID | quote }} }
                 - { name: MEMORY_SOURCE, value: {{ .Values.memory.source | quote }} }
-                - { name: BLOB_ACCOUNT_URL, value: {{ required "memory.blob.accountURL is required when memory.enabled (deploy/azure/site-values.sh sets it from site.yaml's memory block)" $blob.accountURL | quote }} }
+                - { name: BLOB_ACCOUNT_URL, value: {{ required "memory.blob.accountURL is required when memory.enabled (deploy/lib/site-values.sh sets it from the cloud's memory hook)" $blob.accountURL | quote }} }
                 - { name: BLOB_CONTAINER, value: {{ required "memory.blob.container is required when memory.enabled" $blob.container | quote }} }
                 {{- if .Values.memory.auth.secretName }}
                 - { name: MEMORY_TOKEN_PATH, value: /var/run/omnia/memory-token/token }

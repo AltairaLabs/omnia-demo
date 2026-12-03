@@ -9,7 +9,7 @@
 # workspace's identity. `make demos` reads that identity from
 # the workspace's omnia-workspace ConfigMap. What belongs to your install (the
 # owner groups, your DNS zone, your Key Vault, your sign-in provider, your
-# gateway) is not here: deploy/azure/site-values.sh prints it from
+# gateway) is not here: deploy/lib/site-values.sh prints it from
 # deploy/azure/site.yaml, and `make demos` layers it after the profile.
 
 # Every agent runs on the tenant's main model.
@@ -20,7 +20,7 @@ workspace:
   create: true
   environment: development
   # roleBindings (the Entra groups that own the workspace) come from
-  # site.yaml's ownerGroups, through deploy/azure/site-values.sh.
+  # site.yaml's ownerGroups, through deploy/lib/site-values.sh.
   services:
     - name: default
       mode: managed
@@ -50,7 +50,7 @@ workspace:
   # omnia-workspace ConfigMap and federates its one subject.
 
 # Off by default; a tenant that ingests documents turns it on (and the site's
-# memory block says where they are: deploy/azure/site-values.sh).
+# memory block says where they are: deploy/lib/site-values.sh).
 memory:
   enabled: false
   image: { tag: sha-682590d }

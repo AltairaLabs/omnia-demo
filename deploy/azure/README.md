@@ -10,6 +10,11 @@ Copy it to `deploy/azure/site.yaml` (gitignored) and fill it in; this page does
 not repeat it. A required field that is missing stops a script with
 `site.yaml: <field> is required`, before anything is changed.
 
+`make demos`, `make builder` and `make omnia-values` run the cloud-neutral
+scripts in `deploy/lib`; what only Azure knows (the tenant's identity, the Key
+Vault URL, the Blob container, `identity.sh` around the chart) comes from
+`deploy/azure/hooks.sh` (the contract is in [deploy/README.md](../README.md)).
+
 ## What it needs
 
 Your install, ready before the first command:

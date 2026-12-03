@@ -203,7 +203,7 @@ host of any one install is in the chart.
 {{- if and (not $host) (hasPrefix $prefix .) -}}{{- $host = . -}}{{- end -}}
 {{- end -}}
 {{- if not $host -}}
-{{- fail (printf "personalAgent.knownCompanies has no %s host: the assistant's pack and tools name its Companies by it (set it from site.yaml with deploy/azure/site-values.sh)" $prefix) -}}
+{{- fail (printf "personalAgent.knownCompanies has no %s host: the assistant's pack and tools name its Companies by it (set it from site.yaml with deploy/lib/site-values.sh)" $prefix) -}}
 {{- end -}}
 {{- $host -}}
 {{- end -}}

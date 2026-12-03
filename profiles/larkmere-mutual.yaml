@@ -74,7 +74,7 @@ poppy:
   # hosts and ids below that come from your install (auth.issuer,
   # auth.gateway.upstream.issuer and clientID, auth.accessTokens.audiences,
   # account.audience, account.encryption.vaultURL) are set by
-  # deploy/azure/site-values.sh from site.yaml.
+  # deploy/lib/site-values.sh from site.yaml.
   # The Company Agent, larkmere-claims-desk, at https://<domain>/poppy.
   agent:
     enabled: true

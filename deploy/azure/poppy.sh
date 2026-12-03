@@ -18,8 +18,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$here/../lib/lib.sh"
 # shellcheck source=az.sh
 source "$here/az.sh"
-# shellcheck source=hosts.sh
-source "$here/hosts.sh"
+# shellcheck source=../lib/hosts.sh
+source "$here/../lib/hosts.sh"
 
 profiles="${PROFILES_DIR:-$here/../../profiles}"
 

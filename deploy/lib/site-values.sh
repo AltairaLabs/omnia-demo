@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # One tenant's Helm values that come from site.yaml: the values the profiles in
 # profiles/ leave out because they belong to your install (your DNS zone,
-# Entra groups, Key Vault, sign-in provider, gateway). Writes YAML to stdout, to
-# be layered after the profile:
+# owner groups, sign-in provider, gateway), on any cloud. Writes YAML to
+# stdout, to be layered after the profile:
 #
 #   helm upgrade --install <t> charts/omnia-demo -f profiles/common.yaml \
-#     -f profiles/<t>.yaml -f <(deploy/azure/site-values.sh <t>)
+#     -f profiles/<t>.yaml -f <(deploy/lib/site-values.sh <t>)
 #
-#   deploy/azure/site-values.sh <tenant>
+#   deploy/lib/site-values.sh <tenant>
 #
 # Every tenant gets the owner groups. The Poppy Companies, Ellen's assistant and
 # the Halvern catalogue also get the hosts built from dns.zone and the rest of
@@ -15,10 +15,11 @@
 # `guardrail` block, and each Poppy Company the name of its upstream sign-in
 # client Secret when site.yaml gives one. Every model role the profile's
 # Providers need must be in site.yaml's `models`; a tenant whose profile has the
-# card line on gets it turned off when there is no `models.realtime`. A required
-# field that is missing stops the script before it prints anything.
-#
-# Assumes Azure's public cloud: the Key Vault URL is https://<name>.vault.azure.net/.
+# card line on gets it turned off when there is no `models.realtime`. What only
+# the cloud knows comes from its hooks (deploy/<cloud>/hooks.sh): a Poppy
+# Company's key (cloud_kms_values) and a memory tenant's documents
+# (cloud_memory_values). A required field that is missing stops the script
+# before it prints anything.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,10 +30,9 @@ if [ -z "$tenant" ]; then
   exit 1
 fi
 
-# shellcheck source=../lib/lib.sh
-source "$here/../lib/lib.sh"
-# shellcheck source=az.sh
-source "$here/az.sh"
+# shellcheck source=lib.sh
+source "$here/lib.sh"
+source_cloud_hooks
 
 # Required values are resolved here, at the top level: inside $(...) helpers
 # bash clears errexit, and a missing field would go unnoticed.
@@ -55,7 +55,7 @@ case "$tenant" in
     client_id="$(site_req "poppy.companies.$tenant.clientID")"
     # Optional: without it the profile's own Secret name stands.
     client_secret="$(site_get "poppy.companies.$tenant.clientSecretName")"
-    vault="$(site_req azure.keyVault.name)"
+    kms="$(cloud_kms_values "$tenant")"
     ;;
   halvern-partners)
     dashboard="$(site_req dashboardHost)"
@@ -78,6 +78,15 @@ esac
 role_present() { [ -n "$(site_get "models.$1.model")" ]; }
 
 profile_dir="${PROFILE_DIR:-$here/../../profiles}"
+
+# Memory is optional. A tenant whose profile turns memory on gets the cloud's
+# answer: where its documents are, or memory turned off when the site gives
+# none (the chart then renders no ingest CronJob).
+memory=""
+if [ -f "$profile_dir/$tenant.yaml" ] && [ "$(yq e '.memory.enabled' "$profile_dir/$tenant.yaml")" = "true" ]; then
+  memory="$(cloud_memory_values "$tenant")"
+fi
+
 profile_files=()
 for p in "$profile_dir/common.yaml" "$profile_dir/$tenant.yaml"; do
   if [ -f "$p" ]; then profile_files+=("$p"); fi
@@ -136,28 +145,16 @@ if [ -n "$guard_store" ]; then
     yq e -n '.piiChat.guardrail.enabled = true | .piiChat.guardrail.clusterSecretStore = strenv(STORE) | .piiChat.guardrail.keyVaultSecret = strenv(KEY)'
 fi
 
-# Memory is optional. A tenant whose profile turns memory on reads its documents
-# from the Blob container <tenant>-documents in the site's azure.memory.storageAccount;
-# without a site `azure.memory` block it is turned off instead, and the chart renders
-# no ingest CronJob. The block's fields are resolved here, at the top level,
-# for the reason given above.
-if [ -f "$profile_dir/$tenant.yaml" ] && [ "$(yq e '.memory.enabled' "$profile_dir/$tenant.yaml")" = "true" ]; then
-  if site_has azure.memory; then
-    account="$(site_req azure.memory.storageAccount)"
-    ACCOUNT_URL="https://$account.blob.core.windows.net" CONTAINER="$tenant-documents" \
-      yq e -n '.memory.blob.accountURL = strenv(ACCOUNT_URL) | .memory.blob.container = strenv(CONTAINER)'
-  else
-    echo "memory: off for $tenant (site.yaml has no azure.memory block)" >&2
-    yq e -n '.memory.enabled = false'
-  fi
+if [ -n "$memory" ]; then
+  printf '%s\n' "$memory"
 fi
 
 case "$tenant" in
   larkmere-mutual | wrenmoor-energy)
     DOMAIN="$company.$zone" ASSISTANT="https://assistant.$zone/agent.json" \
       ISSUER="https://auth.$company.$zone" UPSTREAM="$upstream_issuer" CLIENT_ID="$client_id" \
-      VAULT="https://$vault.vault.azure.net/" GW_NAME="$gw_name" GW_NS="$gw_ns" GW_SECTION="$gw_section" \
-      SECRET="$client_secret" \
+      GW_NAME="$gw_name" GW_NS="$gw_ns" GW_SECTION="$gw_section" \
+      SECRET="$client_secret" KMS="$kms" \
       yq e -n '
         .poppy.domain = strenv(DOMAIN) |
         .poppy.allow = [strenv(ASSISTANT)] |
@@ -167,10 +164,10 @@ case "$tenant" in
         (select(strenv(SECRET) != "") | .poppy.auth.gateway.upstream.clientSecretRef) = strenv(SECRET) |
         .poppy.auth.accessTokens.audiences = ["https://" + strenv(DOMAIN)] |
         .poppy.account.audience = "https://" + strenv(DOMAIN) + "/api" |
-        .poppy.account.encryption.vaultURL = strenv(VAULT) |
         .poppy.gatewayName = strenv(GW_NAME) |
         .poppy.gatewayNamespace = strenv(GW_NS) |
-        .poppy.gatewaySectionName = strenv(GW_SECTION)'
+        .poppy.gatewaySectionName = strenv(GW_SECTION) |
+        . * ((strenv(KMS) | from_yaml) // {})'
     ;;
   ellens-assistant)
     HOST="assistant.$zone" LARKMERE="larkmere.$zone" WRENMOOR="wrenmoor.$zone" \

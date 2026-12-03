@@ -57,7 +57,7 @@ poppy:
   # hosts and ids below that come from your install (auth.issuer,
   # auth.gateway.upstream.issuer and clientID, auth.accessTokens.audiences,
   # account.audience, account.encryption.vaultURL) are set by
-  # deploy/azure/site-values.sh from site.yaml.
+  # deploy/lib/site-values.sh from site.yaml.
   # The Company Agent, wrenmoor-outages, at https://<domain>/poppy. Its one
   # tool, outage_status, calls wren-account's /wren/outage-status, so the
   # wren image pinned in common.yaml must include that route (checked in

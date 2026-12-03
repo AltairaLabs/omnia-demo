@@ -96,3 +96,34 @@ func TestMakeBuildLoopResetHasNoIdentityStep(t *testing.T) {
 		t.Errorf("build-loop-reset recipe: %q", out)
 	}
 }
+
+// The tenant install, the builder and the Omnia values are the same scripts on
+// every cloud (deploy/lib), answered by the cloud's hooks.sh; a cloud without
+// one fails naming it.
+func TestMakeNeutralStepsNeedHooks(t *testing.T) {
+	site := "deploy/testdata/site-aws.yaml"
+	for _, target := range []string{"demos", "builder", "omnia-values", "lint"} {
+		out, err := runMake(t, "..", target, "SITE="+site)
+		if err == nil || !strings.Contains(out, "cloud aws has no deploy/aws/hooks.sh") {
+			t.Errorf("%s: want the missing-hooks error, got %v %q", target, err, out)
+		}
+	}
+}
+
+func TestMakeNeutralStepsRunLib(t *testing.T) {
+	site := "deploy/testdata/site-azure.yaml"
+	for target, want := range map[string]string{
+		"demos":        "deploy/lib/demos.sh",
+		"builder":      "deploy/lib/builder.sh halvern-partners llm-mini",
+		"omnia-values": "deploy/lib/omnia-values.sh",
+		"lint":         "deploy/lib/site-values.sh",
+	} {
+		out, err := runMake(t, "..", "-n", target, "SITE="+site)
+		if err != nil {
+			t.Fatalf("%s: %v %q", target, err, out)
+		}
+		if !strings.Contains(out, want) || strings.Contains(out, "deploy/azure/"+strings.TrimPrefix(want, "deploy/lib/")) {
+			t.Errorf("%s does not run %s: %q", target, want, out)
+		}
+	}
+}

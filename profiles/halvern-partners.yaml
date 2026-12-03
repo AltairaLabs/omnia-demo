@@ -16,7 +16,7 @@ catalogue:
   enabled: true
   authURL: http://omnia-management-api.omnia.svc.cluster.local:8080
   # route.parentRefs (your gateway) and route.hostnames (your dashboard host)
-  # are set by deploy/azure/site-values.sh from site.yaml.
+  # are set by deploy/lib/site-values.sh from site.yaml.
   # The Larkmere Mutual website and member portal (the customer side of the
   # card-support demo), at /larkmere-mutual/ behind the same sign-in. Every
   # site's paths are relative, so none needs rewrites (which would also turn

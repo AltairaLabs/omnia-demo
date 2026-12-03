@@ -202,6 +202,8 @@ func keysOf(m map[string]map[string]any) []string {
 	return k
 }
 
+// Azure's cloud_memory_values: the documents are in the Blob container
+// <tenant>-documents of the site's azure.memory.storageAccount.
 func TestSiteValuesMemoryBlock(t *testing.T) {
 	for _, tenant := range []string{"larkmere-mutual", "wrenmoor-energy"} {
 		out, err := siteValues(t, "testdata/site-full.yaml", tenant)
@@ -222,28 +224,17 @@ func TestSiteValuesMemoryBlock(t *testing.T) {
 	}
 }
 
+// Without an azure.memory block, Azure's cloud_memory_values turns memory off.
 func TestSiteValuesWithoutMemoryBlockTurnsMemoryOff(t *testing.T) {
 	for _, tenant := range []string{"larkmere-mutual", "wrenmoor-energy"} {
 		_, out, err := scripttest.Run(t, `d="$(mktemp -d)"; yq e 'del(.azure.memory)' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
-export SITE="$d/site.yaml"; bash ./site-values.sh `+tenant, nil, nil)
+export SITE="$d/site.yaml"; bash ../lib/site-values.sh `+tenant, nil, nil)
 		if err != nil {
 			t.Fatal(err, out)
 		}
 		if !strings.Contains(out, "memory:") || !strings.Contains(out, "enabled: false") ||
 			strings.Contains(out, "blob") {
 			t.Errorf("%s: want memory.enabled false and no blob values:\n%s", tenant, out)
-		}
-	}
-}
-
-func TestSiteValuesMemoryUntouchedForTenantsWithoutMemory(t *testing.T) {
-	for _, tenant := range []string{"ellens-assistant", "halvern-partners", "halvern-research"} {
-		out, err := siteValues(t, "testdata/site-full.yaml", tenant)
-		if err != nil {
-			t.Fatal(err, out)
-		}
-		if strings.Contains(out, "memory") {
-			t.Errorf("%s has no memory in its profile, so none in its overlay:\n%s", tenant, out)
 		}
 	}
 }

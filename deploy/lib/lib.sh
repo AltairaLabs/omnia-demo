@@ -9,7 +9,9 @@ set -euo pipefail
 # The default site file is deploy/site.yaml, found from this file's place, so
 # it does not depend on the directory a script is run from.
 _lib_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SITE="${SITE:-$(dirname "$_lib_dir")/site.yaml}"
+# DEPLOY_DIR is deploy/: lib/ and one directory per cloud.
+DEPLOY_DIR="$(dirname "$_lib_dir")"
+SITE="${SITE:-$DEPLOY_DIR/site.yaml}"
 unset _lib_dir
 # Exported: yq load(strenv(SITE)) in the scripts reads it from the environment.
 export SITE
@@ -68,3 +70,28 @@ _ctx="$(site_req kubeContext)" || exit 1
 KUBECTL=(kubectl --context "$_ctx")
 HELM=(helm --kube-context "$_ctx")
 unset _ctx
+
+# source_cloud_hooks: source deploy/$CLOUD/hooks.sh, the cloud's answers to
+# the hooks the scripts in deploy/lib call (the contract is in
+# deploy/README.md), or fail naming the file. Call it at the top level, so its
+# definitions and a failure reach the calling script.
+source_cloud_hooks() {
+  local hooks="$DEPLOY_DIR/$CLOUD/hooks.sh"
+  if [ ! -f "$hooks" ]; then
+    echo "cloud $CLOUD has no deploy/$CLOUD/hooks.sh" >&2
+    return 1
+  fi
+  # shellcheck source=/dev/null
+  source "$hooks"
+}
+
+# cloud_step <step>: print the path of deploy/$CLOUD/<step>.sh, a step only a
+# cloud can do, or fail naming it.
+cloud_step() {
+  local step="$DEPLOY_DIR/$CLOUD/$1.sh"
+  if [ ! -f "$step" ]; then
+    echo "$1 is not available on cloud $CLOUD (no deploy/$CLOUD/$1.sh)" >&2
+    return 1
+  fi
+  printf '%s\n' "$step"
+}
