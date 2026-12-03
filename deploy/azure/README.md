@@ -3,10 +3,10 @@
 These scripts install the demo tenants onto an Omnia you already run on AKS.
 They bring no Omnia and no cluster of their own. The demos were first run on
 the maintainers' own deployment; everything that was specific to it is now a
-field in `deploy/azure/site.yaml`.
+field in `deploy/site.yaml`.
 
 `deploy/azure/site.example.yaml` documents every field, with placeholders.
-Copy it to `deploy/azure/site.yaml` (gitignored) and fill it in; this page does
+Copy it to `deploy/site.yaml` (gitignored) and fill it in; this page does
 not repeat it. A required field that is missing stops a script with
 `site.yaml: <field> is required`, before anything is changed.
 
@@ -21,21 +21,21 @@ Your install, ready before the first command:
 
 | Need | Used for | `site.yaml` |
 | --- | --- | --- |
-| Omnia on AKS, with the OIDC issuer and workload identity on | each agent, arena worker, eval worker and memory-api runs as the tenant's managed identity through the Workspace cloud identity `models` (one federated subject, `omnia-identity-models`); privacy-api and the ingest CronJob keep native workload identity | `aks.*`, `omnia.*` |
+| Omnia on AKS, with the OIDC issuer and workload identity on | each agent, arena worker, eval worker and memory-api runs as the tenant's managed identity through the Workspace cloud identity `models` (one federated subject, `omnia-identity-models`); privacy-api and the ingest CronJob keep native workload identity | `kubeContext`, `azure.aks.*`, `omnia.*` |
 | A Postgres Flexible Server | each tenant gets sessions, memory and consent databases | `postgres.*` |
-| An Azure AI Foundry account (and optionally a speech account) | the tenant identity is granted `Cognitive Services OpenAI User` on it; each role in `models` (deployment names) becomes a Provider | `foundry.*`, `voice.*`, `models` |
-| An Azure DNS zone | A records for the Poppy hosts (`larkmere.<zone>`, `auth.larkmere.<zone>`, `assistant.<zone>`, ...) | `dns.*`, `dashboardHost` |
+| An Azure AI Foundry account (and optionally a speech account) | the tenant identity is granted `Cognitive Services OpenAI User` on it; each role in `models` (deployment names) becomes a Provider | `azure.foundry.*` (endpoint, account ID), `azure.voice.*`, and the top-level `models` roles (`main`, `long`, `mini`, `embedding`, `realtime`, `stt`, `tts`; each names a deployment, and becomes the Provider `llm-main`, `llm-long`, `llm-mini`, `embedding`, `voice-realtime`, `voice-stt`, `voice-tts`) |
+| An Azure DNS zone | A records for the Poppy hosts (`larkmere.<zone>`, `auth.larkmere.<zone>`, `assistant.<zone>`, ...) | `dns.*`, `azure.dns.*`, `dashboardHost` |
 | A Gateway and a TLS source (cert-manager or another) | the hosts above are served from it; its certificate must cover them | `gateway.*` |
-| A Key Vault | the key `omnia-connections`, which Poppy account tools seal tokens with | `keyVault.*` |
+| A Key Vault | the key `omnia-connections`, which Poppy account tools seal tokens with | `azure.keyVault.*` |
 | External Secrets, if the Postgres password lives in a vault | otherwise a plain Secret holds it. With External Secrets, the databases Job still reads a Secret `omnia-db-admin` (key `PGPASSWORD`) in the Omnia namespace, which you create (see below) | `postgres.adminPassword` |
 | A ClusterSecretStore holding an AI gateway key (optional) | the scope guardrail on Larkmere's member assistant. Without it the guardrail is off | `guardrail.*` |
 | NFS storage account (optional) | a shared content volume per tenant | `contentVolume.nfs.*` |
-| A resource group for a Blob storage account (optional) | `make azure-storage` creates the account in it (or uses one you already have): one private container per tenant, `<tenant>-documents`, holding the company's documents for institutional memory. Without a `memory` block, memory is off for every tenant | `memory.*` |
+| A resource group for a Blob storage account (optional) | `make storage` creates the account in it (or uses one you already have): one private container per tenant, `<tenant>-documents`, holding the company's documents for institutional memory. Without an `azure.memory` block, memory is off for every tenant | `azure.memory.*` |
 | A registry with your own dev image build (optional) | `make demos IMAGE_REGISTRY=... IMAGE_TAG=...` runs the images from it | not built here |
 
 On your machine: `az`, `kubectl`, `helm`, `jq` and mikefarah `yq` v4, signed in
 to the subscription, with a kubeconfig context for the cluster
-(`aks.kubeContext`). Every `kubectl` and `helm` call names that context, and
+(`kubeContext`). Every `kubectl` and `helm` call names that context, and
 every `az` call names its subscription, so nothing depends on what is current.
 
 ## The rights you need
@@ -48,24 +48,23 @@ uses the Key Vault key, and `memory-ingest` where memory is on.
 
 | Step | Azure calls | Right |
 | --- | --- | --- |
-| `azure-tenant` | `az identity create` in `identityResourceGroup`; `az role assignment create` of `Cognitive Services OpenAI User` on the Foundry (and speech) account | Managed Identity Contributor on the resource group; Role Based Access Control Administrator on the Foundry and speech accounts (conditioned to assign only `Cognitive Services OpenAI User` if you like) |
+| `tenant` | `az identity create` in `identityResourceGroup`; `az role assignment create` of `Cognitive Services OpenAI User` on the Foundry (and speech) account | Managed Identity Contributor on the resource group; Role Based Access Control Administrator on the Foundry and speech accounts (conditioned to assign only `Cognitive Services OpenAI User` if you like) |
 | `demos`, `builder` (`identity.sh`) | `az aks show` (reads the OIDC issuer); `az identity federated-credential list/create/delete` | Reader on the cluster; Managed Identity Contributor on the identity resource group |
-| `azure-poppy` | `az network dns record-set a show/add-record/delete` in the zone (its subscription is `dns.subscription`); `az network public-ip show` if you name a public IP (in `dns.gatewayPublicIP.subscription` if set); `az keyvault show`; `az rest --method put` of the Key Vault key `omnia-connections` through ARM; `az role assignment create` of `Key Vault Crypto User` on that key | DNS Zone Contributor on the zone; Reader on the vault, the public IP and the identity resource group (it reads each tenant identity's principal); Key Vault Contributor on the vault; Role Based Access Control Administrator on the key (conditioned to assign only `Key Vault Crypto User` if you like) |
-| `azure-storage` | `az storage account show/create`; `az group show` (the region); `az account show`, `az ad signed-in-user show` or `az ad sp show` (who you are); `az role assignment list/create` of `Storage Blob Data Contributor` on the account, for you | Contributor on the resource group (to create the account); Owner, User Access Administrator or Role Based Access Control Administrator on the account (to grant yourself the data role). Without the latter it stops and prints the grants (this data role, and the conditioned Role Based Access Control Administrator `azure-memory` needs) for someone who has it |
-| `azure-memory` | `az storage container/blob ...` with `--auth-mode login` (data plane); `az role assignment create` of `Storage Blob Data Reader` on one container; `az storage account show`, `az identity show` | Storage Blob Data Contributor on the storage account (a control-plane Owner or Contributor is not enough: the data plane needs its own role); Role Based Access Control Administrator on the account, conditioned to assign only `Storage Blob Data Reader`; Reader on the account and on the identity resource group |
-| `images` | `az acr build` | Container Registry Tasks Contributor on the registry |
+| `poppy` | `az network dns record-set a show/add-record/delete` in the zone (its subscription is `dns.subscription`); `az network public-ip show` if you name a public IP (in `dns.gatewayPublicIP.subscription` if set); `az keyvault show`; `az rest --method put` of the Key Vault key `omnia-connections` through ARM; `az role assignment create` of `Key Vault Crypto User` on that key | DNS Zone Contributor on the zone; Reader on the vault, the public IP and the identity resource group (it reads each tenant identity's principal); Key Vault Contributor on the vault; Role Based Access Control Administrator on the key (conditioned to assign only `Key Vault Crypto User` if you like) |
+| `storage` | `az storage account show/create`; `az group show` (the region); `az account show`, `az ad signed-in-user show` or `az ad sp show` (who you are); `az role assignment list/create` of `Storage Blob Data Contributor` on the account, for you | Contributor on the resource group (to create the account); Owner, User Access Administrator or Role Based Access Control Administrator on the account (to grant yourself the data role). Without the latter it stops and prints the grants (this data role, and the conditioned Role Based Access Control Administrator `memory` needs) for someone who has it |
+| `memory` | `az storage container/blob ...` with `--auth-mode login` (data plane); `az role assignment create` of `Storage Blob Data Reader` on one container; `az storage account show`, `az identity show` | Storage Blob Data Contributor on the storage account (a control-plane Owner or Contributor is not enough: the data plane needs its own role); Role Based Access Control Administrator on the account, conditioned to assign only `Storage Blob Data Reader`; Reader on the account and on the identity resource group |
 
-`azure-memory` uses Entra ID only: no account key, connection string or SAS, and
+`memory` uses Entra ID only: no account key, connection string or SAS, and
 no public access. The tenant's identity gets `Storage Blob Data Reader` on its
 own container, never the account.
 
-In the cluster, `azure-tenant` and `make demos` run `helm upgrade --install`,
+In the cluster, `tenant` and `make demos` run `helm upgrade --install`,
 which creates namespaces and the chart's Workspace, ServiceAccounts, Roles and
 Jobs, so the context needs rights to do that and to read AgentRuntimes.
 
 ## First install, in order
 
-1. **Write `deploy/azure/site.yaml`** from `site.example.yaml`.
+1. **Write `deploy/site.yaml`** from `site.example.yaml`.
 2. **`make omnia-values`** writes `out/omnia-values.yaml` and prints
    `TLS hosts: ...`. Merge the file into the values of the install that runs
    Omnia (default exposure on your Gateway, and the trusted token issuers),
@@ -76,38 +75,39 @@ Jobs, so the context needs rights to do that and to read AgentRuntimes.
 3. **Create the Secrets** the demos read ("Secrets and accounts you create"
    below), except the Poppy ones, which need the tenants' namespaces: those go
    in after step 5.
-4. **`make azure-tenant WS=ellens-assistant`**, then
+4. **`make tenant WS=ellens-assistant`**, then
    **`hack/personal-agent-keys.sh`**. The assistant's namespace must exist
    before its keys, and its Deployment cannot start without them. The script
-   reads the kube context from `CONTEXT`, `KUBE_CONTEXT` or `aks.kubeContext`.
+   reads the kube context from `CONTEXT`, `KUBE_CONTEXT` or `kubeContext`.
 5. **Dev images** (optional) are not built here. If you built your own into a
-   registry, pass `IMAGE_REGISTRY` and `IMAGE_TAG` (both) to `make demos`;
+   registry, pass `IMAGE_REGISTRY` and `IMAGE_TAG` (both) to `make demos`
+   (no other target takes them);
    otherwise the profiles' published pins are used. Nothing is published from
    this repository.
 6. **`make demos`** installs every tenant: its Azure side, the federation of
    its identity (`identity.sh`), the chart, then, once the chart is applied,
    the removal of the old per-agent trust (`identity.sh --prune`). `make demos
    TENANTS=larkmere-mutual` does one.
-7. **`make azure-poppy`** makes the DNS records, the Key Vault key and the right
+7. **`make poppy`** makes the DNS records, the Key Vault key and the right
    to use it. It reads each Poppy tenant's identity, which `make demos` made,
    so it comes after it; the DNS records and the key are not needed for the
    helm install. It is safe to run again.
-8. **`make azure-storage`** (optional; needs the `memory` block in `site.yaml`)
+8. **`make storage`** (optional; needs the `azure.memory` block in `site.yaml`)
    creates the storage account if it does not exist (Entra ID only: shared key
    access and public blob access off) and grants you `Storage Blob Data
-   Contributor` on it, which `make azure-memory` needs to write documents. Run
+   Contributor` on it, which `make memory` needs to write documents. Run
    it once; give a new grant a few minutes before the next step.
-9. **`make azure-memory`** (optional; needs the `memory` block in `site.yaml`,
-   `make azure-storage`, and `make demos` first, which installs the CronJob). For each tenant whose
+9. **`make memory`** (optional; needs the `azure.memory` block in `site.yaml`,
+   `make storage`, and `make demos` first, which installs the CronJob). For each tenant whose
    profile sets `memory.enabled`, it creates the private container
-   `<tenant>-documents` in `memory.storageAccount`, uploads
+   `<tenant>-documents` in `azure.memory.storageAccount`, uploads
    `memory-documents/<tenant>/` (subfolders become blob folders; only files
    whose MD5 changed, and it deletes blobs with no file), grants the tenant identity `Storage Blob Data Reader`
    on that container, and starts a first run of the `memory-ingest` CronJob when
    it has never run. **A new grant needs a few minutes** to apply, so that
-   first run is not started then: run `make azure-memory` again. Edit a
+   first run is not started then: run `make memory` again. Edit a
    document and run it again to update memory; the CronJob also reads the
-   container hourly. With no `memory` block it does nothing.
+   container hourly. With no `azure.memory` block it does nothing.
 
 ## Secrets and accounts you create
 
@@ -155,8 +155,30 @@ fixture site file, with no cluster.
   the chart has moved the workloads off them (`identity.sh --prune`); before
   that, `identity.sh` deletes just enough of them to fit an identity's 20,
   never the cloud identity the Workspace uses at the time.
-- **`make azure-tenant-remove WS=<tenant>`** uninstalls the workspace release.
+- **`make tenant-remove WS=<tenant>`** uninstalls the workspace release.
   Its databases, volume content and identity stay.
 - **`DRY_RUN=1`** before any target prints each write as `DRY_RUN: <command>`
   and runs none; reads still run.
 - Every step checks before it writes, so running again changes nothing.
+
+## What has been run
+
+Each demo's runbook beats are driven through the real Console by `make smoke`
+after a deploy. A demo is `verified` only with a run behind it, in the form
+`verified (make smoke, <date>, 0.0.0-dev.<sha>)`; until then it is
+`unverified`. The run on the cloud-neutral layout is still to come.
+
+| Demo | Azure |
+| --- | --- |
+| pii-chat (Larkmere) | unverified |
+| claims-triage (Larkmere) | unverified |
+| card-line (Larkmere) | unverified |
+| wren (Wrenmoor) | unverified |
+| analyst-workbench (Wrenmoor) | unverified |
+| field-service (Wrenmoor) | unverified |
+| mortgage-underwriting | unverified |
+| data-analyst | unverified |
+| incident-agent | unverified |
+| research (Halvern Research) | unverified |
+| build-loop (Halvern Partners) | unverified |
+| personal-agent (Ellen's assistant, Poppy) | unverified |

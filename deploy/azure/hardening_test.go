@@ -45,7 +45,7 @@ func TestIdentityNotFoundSaysToRunAzureTenant(t *testing.T) {
 	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{
 		"FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": identityNotFound,
 	}), identityFixtures("", ""))
-	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "not found") || !strings.Contains(out, "make azure-tenant WS=larkmere-mutual") {
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "not found") || !strings.Contains(out, "make tenant WS=larkmere-mutual") {
 		t.Fatalf("want exit 1 with the friendly message, got %v %q", err, out)
 	}
 	assertNoWrites(t, log)
@@ -55,8 +55,8 @@ func TestIdentityOtherLookupFailureIsShownAsIs(t *testing.T) {
 	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{
 		"FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": "(AuthorizationFailed) no rights",
 	}), identityFixtures("", ""))
-	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") || strings.Contains(out, "make azure-tenant") {
-		t.Fatalf("want exit 1 showing the error and no advice to run azure-tenant, got %v %q", err, out)
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") || strings.Contains(out, "make tenant") {
+		t.Fatalf("want exit 1 showing the error and no advice to run tenant, got %v %q", err, out)
 	}
 	assertNoWrites(t, log)
 }
@@ -65,7 +65,7 @@ func TestPoppyIdentityNotFoundSaysToRunAzureTenant(t *testing.T) {
 	log, out, err := scripttest.Run(t, poppyScript, map[string]string{
 		"SITEFILE": "site-full.yaml", "FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": identityNotFound,
 	}, poppyFixtures())
-	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "make azure-tenant WS=granted-a") {
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "make tenant WS=granted-a") {
 		t.Fatalf("want exit 1 with the friendly message, got %v %q", err, out)
 	}
 	assertNoWrites(t, log)
@@ -75,7 +75,7 @@ func TestPoppyIdentityOtherFailureIsShownAsIs(t *testing.T) {
 	log, out, err := scripttest.Run(t, poppyScript, map[string]string{
 		"SITEFILE": "site-full.yaml", "FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": "(AuthorizationFailed) no rights",
 	}, poppyFixtures())
-	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") || strings.Contains(out, "make azure-tenant") {
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") || strings.Contains(out, "make tenant") {
 		t.Fatalf("got %v %q", err, out)
 	}
 	assertNoWrites(t, log)
@@ -85,7 +85,7 @@ func TestMemoryIdentityNotFoundSaysToRunAzureTenant(t *testing.T) {
 	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), map[string]string{
 		"FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": identityNotFound,
 	}), memFixtures())
-	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "make azure-tenant WS=mem-a") {
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "make tenant WS=mem-a") {
 		t.Fatalf("want exit 1 with the friendly message, got %v %q", err, out)
 	}
 	assertNoWrites(t, log)
@@ -95,7 +95,7 @@ func TestMemoryIdentityOtherFailureIsShownAsIs(t *testing.T) {
 	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), map[string]string{
 		"FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": "(AuthorizationFailed) no rights",
 	}), memFixtures())
-	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") || strings.Contains(out, "make azure-tenant") {
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") || strings.Contains(out, "make tenant") {
 		t.Fatalf("got %v %q", err, out)
 	}
 	assertNoWrites(t, log)

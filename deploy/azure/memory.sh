@@ -207,11 +207,11 @@ for ((i = 0; i < ${#tenants[@]}; i++)); do
   if ! "${KUBECTL[@]}" -n "$t" get cronjob memory-ingest -o name >/dev/null 2>"$errf"; then
     err="$(cat "$errf")"
     if is_not_found "$err"; then
-      echo "memory-ingest is not installed in $t yet (make demos first, then re-run make azure-memory)"
+      echo "memory-ingest is not installed in $t yet (make demos first, then re-run make memory)"
       continue
     fi
     echo "looking up the memory-ingest CronJob in $t failed: $err" >&2
-    echo "the documents are uploaded; re-run make azure-memory once the cluster answers, to start ingest" >&2
+    echo "the documents are uploaded; re-run make memory once the cluster answers, to start ingest" >&2
     exit 1
   fi
   jobs="$("${KUBECTL[@]}" -n "$t" get jobs \
@@ -232,7 +232,7 @@ for ((i = 0; i < ${#tenants[@]}; i++)); do
   case "$granted" in
     *" $t "*)
       echo "$prefix-$t was just granted read access; that takes a few minutes to propagate." \
-        "Re-run make azure-memory then to start the first ingest run in $t"
+        "Re-run make memory then to start the first ingest run in $t"
       continue
       ;;
   esac

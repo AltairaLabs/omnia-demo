@@ -105,7 +105,7 @@ Wrenmoor Energy, the wind and solar supplier, has four agents and a website:
   itself).
 - `fieldService` — the field-service copilot (chat), answering from the field
   manuals in `memory-documents/wrenmoor-energy/`. They reach it as
-  institutional memory: `make azure-memory` seeds them into the tenant's Blob
+  institutional memory: `make memory` seeds them into the tenant's Blob
   container and the `memory-ingest` CronJob (enabled with `memory.enabled`)
   reads them from there.
 

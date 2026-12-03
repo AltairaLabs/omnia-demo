@@ -1,7 +1,7 @@
 # On-call incident agent: reversible yes, irreversible no (demo 5)
 
 > Commands name the cluster as `"$KUBE_CONTEXT"`. Set it to your cluster's kube
-> context first (`aks.kubeContext` in `deploy/azure/site.yaml`).
+> context first (`kubeContext` in `deploy/site.yaml`).
 
 Wrenmoor's on-call agent reads alerts, logs and deploy history, diagnoses an
 incident, and can roll back or scale. Its ToolPolicy lets reversible actions

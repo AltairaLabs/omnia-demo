@@ -49,9 +49,20 @@ and returns non-zero.
 1. `deploy/<cloud>/hooks.sh`: the five hooks above (`deploy/azure/hooks.sh` is
    the worked example).
 2. `deploy/<cloud>/tenant.sh`: the tenant's cloud side, then the
-   `omnia-workspace` chart. The other steps (`poppy`, `memory`, `storage`,
-   `images`) are optional: `make <step>` on a cloud without the script says
+   `omnia-workspace` chart. The other steps (`poppy`, `memory`, `storage`)
+   are optional: `make <step>` on a cloud without the script says
    it is not available there.
 3. `deploy/<cloud>/site.example.yaml`, with `cloud: <cloud>` and the cloud's
    block, and a README.
 4. Tests beside the scripts (`go test ./deploy/...`), with `scripttest`.
+5. Make `make lint` and the golden test cloud-neutral. They still pass
+   Azure-keyed identity values (`workspace.cloudIdentity.azure.*`, the
+   `azure.workload.identity/*` annotations and labels) and render with the
+   Azure fixture `deploy/azure/testdata/site-full.yaml`, which suits one cloud
+   only. When a second cloud lands, take those values from the cloud's own
+   `cloud_tenant_values` hook and give it a fixture and golden renders of its
+   own.
+
+Dev images are not built here (nothing is published from this repository):
+`make demos IMAGE_REGISTRY=<registry> IMAGE_TAG=<tag>` runs every image from a
+registry you built into, on every cloud, and no other target takes them.

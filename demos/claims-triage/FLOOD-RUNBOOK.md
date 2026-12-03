@@ -1,7 +1,7 @@
 # What members ask that we can't answer (demo 11)
 
 > Commands name the cluster as `"$KUBE_CONTEXT"`. Set it to your cluster's kube
-> context first (`aks.kubeContext` in `deploy/azure/site.yaml`).
+> context first (`kubeContext` in `deploy/site.yaml`).
 
 The head of claims looks for gaps in the society's guidance. The Memory Galaxy
 shows a large cluster of members asking about flood, with no flood procedure
@@ -64,7 +64,7 @@ peril and returns passages, not the document: a section that says only "the
 team contacts the member" is not found.
 
 Put it back after: `--set claimsTriage.floodRule=false`, run `make
-azure-memory` (it restores the repo's documents and deletes the published
+memory` (it restores the repo's documents and deletes the published
 one, which has no file in `memory-documents/`; it starts an ingest run, which
 forgets the document), and restart `claims-systems`.
 
@@ -81,7 +81,7 @@ forgets the document), and restart `claims-systems`.
   assessor reads is what it may tell a member.
 - `memory.enabled` (Larkmere profile): the society's documents
   (`memory-documents/larkmere-mutual/`), seeded into the tenant's private Blob
-  container by `make azure-memory` and ingested by the hourly `memory-ingest`
+  container by `make memory` and ingested by the hourly `memory-ingest`
   CronJob. None of them covers flood.
 - The flood claim `LM-40751` in the claims stub, and its `/policy/claim-peril`
   lookup for the policy.

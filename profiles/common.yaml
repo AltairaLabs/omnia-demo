@@ -10,7 +10,7 @@
 # the workspace's omnia-workspace ConfigMap. What belongs to your install (the
 # owner groups, your DNS zone, your Key Vault, your sign-in provider, your
 # gateway) is not here: deploy/lib/site-values.sh prints it from
-# deploy/azure/site.yaml, and `make demos` layers it after the profile.
+# deploy/site.yaml, and `make demos` layers it after the profile.
 
 # Every agent runs on the tenant's main model.
 llm:

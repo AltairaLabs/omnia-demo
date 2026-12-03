@@ -63,7 +63,7 @@ azure:
 
   # Optional: remove the whole block to run the demos without institutional
   # memory. Larkmere's and Wrenmoor's documents live in a private Blob container
-  # per tenant, <tenant>-documents, in one storage account. `make azure-storage`
+  # per tenant, <tenant>-documents, in one storage account. `make storage`
   # creates it if it does not exist yet.
   memory:
     # Name of that storage account: globally unique, 3-24 lowercase letters and

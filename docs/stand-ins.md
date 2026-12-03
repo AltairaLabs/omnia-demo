@@ -400,31 +400,50 @@ what sits behind and beside it.
     MemoryPolicy's per-category default, because the user save route has no
     expiry field.
 
+### The tenant's cloud identity (`deploy/<cloud>/identity.sh`, `deploy/<cloud>/hooks.sh`)
+
+- **Fakes:** a customer's cloud estate, where each team's agents would hold
+  identities and rights that a platform team chose one by one. Here each tenant
+  has one cloud identity (on Azure, a managed identity), and the Workspace's
+  cloud identity `models` stands for it: the operator mints its token for every
+  agent and platform workload in the namespace, including agents made at run
+  time. One subject, `system:serviceaccount:<tenant>:omnia-identity-models`, is
+  federated once, by `make demos`, before the chart. There is no per-agent
+  federation. The older per-agent credentials are removed only after the chart
+  has moved the workloads off them.
+- **Real system:** several identities per tenant, each with the least rights
+  one workload needs, named by the Provider or tool that uses it.
+- **Downstream:** every agent in a tenant can use whatever the one identity
+  can, the models today. Two workloads keep a native workload identity instead:
+  privacy-api (it uses the Key Vault key) and memory-ingest (it reads the Blob
+  container). An agent that has native identity on a cloud may not also use a
+  cloud identity on it; the operator refuses the reference.
+
 ### The company's document store (`memory-documents/`, `deploy/azure/memory.sh`, `templates/ingest.yaml`)
 
 - **Fakes:** a company's own document store (a SharePoint site, a DMS, a file
   share) and the people who keep it. It is a private Blob container per
-  tenant, `<tenant>-documents`, that `make azure-memory` seeds from synthetic
+  tenant, `<tenant>-documents`, that `make memory` seeds from synthetic
   Markdown in `memory-documents/<tenant>/`, in a storage account the installer
   brings. The connector that reads it is the repo's example
-  (`memory-ingestion/`), run by the `memory-ingest` CronJob (hourly) as the
-  tenant's workload identity.
+  (`memory-ingestion/`), run by the `memory-ingest` CronJob (hourly) with the
+  tenant's native workload identity (the CronJob's own ServiceAccount, not the
+  Workspace's cloud identity).
 - **Real system:** the customer's own source, owned and edited by the
   company, read by a connector the company runs with its own identity and
   rights on that source.
 - **Downstream:**
-  - **The seeder is the document owner.** `make azure-memory` uploads changed
+  - **The seeder is the document owner.** `make memory` uploads changed
     files and deletes blobs that have no file, so the repo, not a person, is
     the source of truth. Editing a document means editing the file and seeding
     again.
   - **The grant is ours.** The tenant's identity holds `Storage Blob Data
     Reader` on its own container only, granted by the same script. A real
-    company grants its connector read on its source. That identity is shared
-    by every agent in the tenant (it is the Workspace's default cloud identity,
-    `models`, which the operator mints for every agent and platform workload),
-    so any of them could read the container with its token; a real
-    connector would have an identity of its own. A new grant takes a few
-    minutes to apply, so the first run waits for a second `make azure-memory`.
+    company grants its connector read on its source. The grant goes to the
+    tenant's one cloud identity, the same one that calls the models, so the
+    connector's access is the tenant's, not its own; a real connector would
+    have an identity of its own. A new grant takes a few
+    minutes to apply, so the first run waits for a second `make memory`.
   - **A document's folder is part of its identity.** Subfolders of
     `memory-documents/<tenant>/` become blob folders, and the document's URL
     carries them. The claims agents' access filter reads a `/member-guidance/`
@@ -432,9 +451,9 @@ what sits behind and beside it.
   - **Publishing is a script.** `hack/publish-document.sh` stands in for an
     editor adding a document to the company's store: it uploads one file to a
     folder and starts an ingest run. The file is not in the repo, so the next
-    `make azure-memory` removes it, and the next ingest run forgets it.
+    `make memory` removes it, and the next ingest run forgets it.
   - **Ingestion is hourly, not live.** A change in the source reaches memory
-    on the next run; `make azure-memory` starts one at once.
+    on the next run; `make memory` starts one at once.
   - **An empty container forgets everything.** The connector's list of what
     the source holds is the truth, so an empty one removes every document.
     The seeding script refuses to run from an empty directory.

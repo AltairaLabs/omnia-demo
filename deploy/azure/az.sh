@@ -22,7 +22,7 @@ azm() { az_in "$AZ_SUB" "$@"; }
 
 # identity_lookup <resource-group> <identity> <field> <tenant>: print one field of
 # a tenant's managed identity (clientId, principalId). A missing identity says to
-# run make azure-tenant; any other failure is shown as it is. Call it at the top
+# run make tenant; any other failure is shown as it is. Call it at the top
 # level as `x="$(identity_lookup ...)" || exit 1`: bash clears errexit inside
 # the $(...), so this function returns explicitly.
 identity_lookup() {
@@ -31,7 +31,7 @@ identity_lookup() {
   if out="$(azm identity show -g "$rg" -n "$name" --query "$field" -o tsv 2>"$err")"; then
     rm -f "$err"
     if [ -z "$out" ]; then
-      echo "identity $name not found in $rg (run make azure-tenant WS=$tenant first)" >&2
+      echo "identity $name not found in $rg (run make tenant WS=$tenant first)" >&2
       return 1
     fi
     printf '%s\n' "$out"
@@ -40,7 +40,7 @@ identity_lookup() {
   msg="$(cat "$err")"
   rm -f "$err"
   if is_not_found "$msg"; then
-    echo "identity $name not found in $rg (run make azure-tenant WS=$tenant first)" >&2
+    echo "identity $name not found in $rg (run make tenant WS=$tenant first)" >&2
   else
     echo "looking up identity $name failed: $msg" >&2
   fi

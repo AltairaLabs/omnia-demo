@@ -13,7 +13,7 @@ set -euo pipefail
 # The kube context is CONTEXT (or KUBE_CONTEXT) if set, else kubeContext in
 # deploy/site.yaml (SITE overrides the path).
 #
-# Order on a new install: make azure-tenant WS=ellens-assistant
+# Order on a new install: make tenant WS=ellens-assistant
 # (makes the namespace), then this script, then make demos. The Deployment
 # mounts both Secrets, so on an existing cluster that has only
 # personal-agent-identity, run this again before the next make demos: it
@@ -70,13 +70,13 @@ command -v openssl >/dev/null || { echo "openssl is required" >&2; exit 1; }
 
 kc() { kubectl --context "${CONTEXT}" "$@"; }
 
-# The namespace is made by `make azure-tenant WS=ellens-assistant`,
+# The namespace is made by `make tenant WS=ellens-assistant`,
 # before this script and before `make demos` (profiles/ellens-assistant.yaml).
 # Assigned, not tested inline: set -e stops on a failed assignment, but not on
 # a failed substitution inside [[ ]].
 ns="$(kc get namespace "${NAMESPACE}" --ignore-not-found -o name)"
 if [[ -z "${ns}" ]]; then
-  echo "namespace ${NAMESPACE} does not exist on ${CONTEXT}: run make azure-tenant WS=${NAMESPACE} first" >&2
+  echo "namespace ${NAMESPACE} does not exist on ${CONTEXT}: run make tenant WS=${NAMESPACE} first" >&2
   exit 1
 fi
 

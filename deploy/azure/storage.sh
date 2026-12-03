@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The storage account that holds each tenant's documents for institutional
 # memory, and your own right to write into it. Run once, before
-# make azure-memory. Idempotent: an account that exists is left as it is, and a
+# make memory. Idempotent: an account that exists is left as it is, and a
 # role you already hold is not granted again.
 #
 #   deploy/azure/storage.sh
@@ -14,7 +14,7 @@
 #    Contributor on the account, unless you already hold it or Storage Blob
 #    Data Owner there, directly, through a group, or inherited. Owner or
 #    Contributor on the subscription is not enough: those are control-plane
-#    roles, and make azure-memory writes blobs through the data plane.
+#    roles, and make memory writes blobs through the data plane.
 #
 # Granting needs the right to assign roles on the account (Owner, User Access
 # Administrator or Role Based Access Control Administrator). Without it, the
@@ -111,12 +111,12 @@ if ! run azm "${grant[@]}" 2>"$errf"; then
   cat >&2 <<EOF
 
 You cannot assign roles on $acct. Ask someone who can (Owner or User Access
-Administrator there) to run these, then run make azure-memory:
+Administrator there) to run these, then run make memory:
 
   az role assignment create --assignee-object-id $me --assignee-principal-type $principal_type \\
     --role 'Storage Blob Data Contributor' --scope $acct_id --subscription $AZ_SUB
 
-  # lets make azure-memory give each tenant identity read access to its own
+  # lets make memory give each tenant identity read access to its own
   # container, and nothing else
   az role assignment create --assignee-object-id $me --assignee-principal-type $principal_type \\
     --role 'Role Based Access Control Administrator' --scope $acct_id --subscription $AZ_SUB \\
@@ -125,4 +125,4 @@ EOF
   exit 1
 fi
 
-echo "A new role takes a few minutes to reach the data plane: wait before make azure-memory."
+echo "A new role takes a few minutes to reach the data plane: wait before make memory."

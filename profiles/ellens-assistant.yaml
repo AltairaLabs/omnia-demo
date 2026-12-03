@@ -11,7 +11,7 @@
 #
 # First install, in this order (the keys need the namespace, and the
 # Deployment cannot start without the keys, so helm --wait would hang):
-#   make azure-tenant WS=ellens-assistant
+#   make tenant WS=ellens-assistant
 #   hack/personal-agent-keys.sh
 #   make demos TENANTS=ellens-assistant IMAGE_REGISTRY=<registry> IMAGE_TAG=<tag>
 #                      # no published personal-agent image is pinned yet

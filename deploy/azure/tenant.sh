@@ -27,7 +27,7 @@ if [ "${1:-}" = "--remove" ] || [ "${1:-}" = "--values" ]; then
 fi
 tenant="${1:-}"
 if [ -z "$tenant" ]; then
-  echo "usage: tenant.sh [--remove] <tenant>   (make azure-tenant WS=<tenant>)" >&2
+  echo "usage: tenant.sh [--remove] <tenant>   (make tenant WS=<tenant>)" >&2
   exit 1
 fi
 

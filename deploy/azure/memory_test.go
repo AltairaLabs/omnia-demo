@@ -393,7 +393,7 @@ func TestMemoryDoesNotStartAJobRightAfterANewGrant(t *testing.T) {
 	if count(log, "create job") != 0 {
 		t.Errorf("a Job would 403 before the grant propagates: %v", log)
 	}
-	if !strings.Contains(out, "few minutes to propagate") || !strings.Contains(out, "Re-run make azure-memory") {
+	if !strings.Contains(out, "few minutes to propagate") || !strings.Contains(out, "Re-run make memory") {
 		t.Errorf("should say to wait and re-run: %q", out)
 	}
 }

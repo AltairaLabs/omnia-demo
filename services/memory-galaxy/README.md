@@ -55,10 +55,10 @@ Generation needs the Foundry (Azure OpenAI) account, which is keyless and takes
 calls only from the AKS subnet. For the run, open it to this machine, and close
 it again afterwards: allow your IP in the account's network rules and give
 yourself the Cognitive Services OpenAI User role on it. The endpoint is
-`foundry.endpoint` in `deploy/azure/site.yaml`:
+`foundry.endpoint` in `deploy/site.yaml`:
 
 ```bash
-go run ./services/memory-galaxy --endpoint "$(yq e .foundry.endpoint deploy/azure/site.yaml)"
+go run ./services/memory-galaxy --endpoint "$(yq e .foundry.endpoint deploy/site.yaml)"
 ```
 
 `--dry-run` prints the counts and how many prompts are not cached, and calls

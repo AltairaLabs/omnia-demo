@@ -1,7 +1,7 @@
 # Ellen's assistant: the storm (Poppy, milestones 1 and 2)
 
 > Commands name the cluster as `"$KUBE_CONTEXT"`. Set it to your cluster's kube
-> context first (`aks.kubeContext` in `deploy/azure/site.yaml`).
+> context first (`kubeContext` in `deploy/site.yaml`).
 
 After a storm, Ellen Whitcomb tells her own AI assistant to sort it out. The
 assistant finds her insurer (Larkmere Mutual) and her energy supplier
@@ -37,7 +37,7 @@ already has the demos you can skip what's done.
 1. **Hostnames.** The companies and the assistant each need a hostname of
    their own, with a certificate that covers it. `make omnia-values` prints the
    hosts your install's certificate must cover (`TLS hosts: ...`) and writes
-   the values to add to your Omnia install; `make azure-poppy` makes their DNS
+   the values to add to your Omnia install; `make poppy` makes their DNS
    records, but it reads each Company's identity, so it runs after `make demos`
    (step 7). The certificate must cover the hosts before then:
    ```bash
@@ -62,7 +62,7 @@ already has the demos you can skip what's done.
 3. **The assistant's namespace.** Its keys need it, and its Deployment can't
    start without the keys:
    ```bash
-   make azure-tenant WS=ellens-assistant
+   make tenant WS=ellens-assistant
    ```
 4. **Its keys**, in two Secrets the Deployment mounts:
    `personal-agent-identity` (its identity keys) and `personal-agent-token-key`
@@ -88,28 +88,26 @@ already has the demos you can skip what's done.
    Without it the personal-agent pod sits in `ImagePullBackOff` and
    `make demos` times out.
 6. **The tenants.** `make demos` installs all five (Larkmere, Wrenmoor,
-   Halvern Partners, Halvern Research, Ellen's assistant) and federates each
-   tenant's agents (`make azure-identity`) as it goes:
+   Halvern Partners, Halvern Research, Ellen's assistant) and federates
+   each tenant's cloud identity (`models`) once, as it goes:
    ```bash
    make demos
    ```
-   For one tenant, `make demos TENANTS=ellens-assistant`. If you add agents
-   later without `make demos`, federate them with
-   `make azure-identity WS=<namespace>`, for the new
-   Company Agents `larkmere-mutual` and `wrenmoor-energy`, and
-   `ellens-assistant` for the assistant.
+   For one tenant, `make demos TENANTS=ellens-assistant`. A new agent
+   needs nothing more: every agent in the namespace runs on the same cloud
+   identity.
 7. **The hostnames' DNS records.** Now the Companies' identities exist:
    ```bash
-   make azure-poppy
+   make poppy
    ```
 8. **Larkmere's documents**, so the claims desk has its procedures. After the
    last `make demos` (the CronJob comes from it), seed them and start the
    first ingest run:
    ```bash
-   make azure-memory
+   make memory
    ```
    The first run for a tenant grants its identity read access, which takes a
-   few minutes to apply: run `make azure-memory` again then. To give the
+   few minutes to apply: run `make memory` again then. To give the
    claims desk its guidance, publish the flood document:
    ```bash
    hack/publish-document.sh demos/claims-triage/flood-claims.md larkmere-mutual member-guidance
@@ -165,7 +163,7 @@ Two checks, each a few seconds:
 
 ```bash
 # Wrenmoor's outage route, from inside wrenmoor-energy. A 404 means the wren
-# image (pinned in profiles/azure/common.yaml) predates /wren/outage-status:
+# image (pinned in profiles/common.yaml) predates /wren/outage-status:
 # wrenmoor-outages would have no outage to report.
 kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n wrenmoor-energy run outage-check --rm -i --restart=Never \
   --image=curlimages/curl:8.11.1 -- curl -sS -X POST -H 'Content-Type: application/json' \
@@ -284,7 +282,7 @@ exchange (the account tools) needs Enterprise. Until Setup is done, leave
    `email` and `email_verified: true` in an exchanged token when Auth0 marked
    the email verified; the stub matches Ellen by it.
    The gateway hosts need DNS and a certificate SAN like the Company hosts.
-   `make azure-poppy` and `make omnia-values` already list `auth.larkmere.` and
+   `make poppy` and `make omnia-values` already list `auth.larkmere.` and
    `auth.wrenmoor.`, so milestone 1 Setup steps 1 and 7 made them. Check them before turning the gateway on:
    ```bash
    dig +short auth.larkmere.<zone>
@@ -293,7 +291,7 @@ exchange (the account tools) needs Enterprise. Until Setup is done, leave
    ```
    Both names must resolve to your install's gateway address and appear
    in `dnsNames`, and the certificate must be `READY True`. If either is
-   missing, run `make azure-poppy` again, and check your certificate covers the
+   missing, run `make poppy` again, and check your certificate covers the
    `TLS hosts` that `make omnia-values` prints.
 2. **The upstream sign-in tenant.** Both Companies share one free Auth0
    tenant as their upstream (STAND-IN for the member's real identity provider;
@@ -302,7 +300,7 @@ exchange (the account tools) needs Enterprise. Until Setup is done, leave
    `PoppyIssuerConflict`. The tenant has one regular web application per
    Company ("Larkmere Mutual Poppy gateway", "Wrenmoor Energy Poppy
    gateway"); their client IDs, secrets' Secret names and the tenant's issuer
-   are `poppy.upstream` and `poppy.companies` in your `deploy/azure/site.yaml`.
+   are `poppy.upstream` and `poppy.companies` in your `deploy/site.yaml`.
    Add `https://auth.larkmere.<zone>/oauth/callback` (and the
    Wrenmoor one) to each application's Allowed Callback URLs. Ellen Whitcomb
    is a test user there, `ellen.whitcomb@example.com`
@@ -334,18 +332,18 @@ exchange (the account tools) needs Enterprise. Until Setup is done, leave
 4. **The Connection's KMS key.** The profiles' `poppy.account.encryption`
    seals the exchanged tokens under Key Vault key `omnia-connections`, with
    credentials Secret `kms-credentials` (key `vault-url`) in each Company's
-   namespace. `make azure-poppy` makes the key and grants each tenant's
+   namespace. `make poppy` makes the key and grants each tenant's
    identity `Key Vault Crypto User` on it; the chart makes the Secret from
    `keyVault.name` in your `site.yaml`.
 5. **Rebuild the stub image.** The pinned stub image (`mortgageUnderwriting`
-   and `wren` in `profiles/azure/common.yaml`) predates the account routes.
+   and `wren` in `profiles/common.yaml`) predates the account routes.
    Without the new image the account tools answer 404.
    Build the images into your registry (not done in this repository), then
    ```bash
    make demos IMAGE_REGISTRY=<registry> IMAGE_TAG=<tag>
    ```
    runs every image from that build instead of the profile's pins. (To pin
-   instead, set those two keys in `profiles/azure/common.yaml`.)
+   instead, set those two keys in `profiles/common.yaml`.)
 6. **The token key.** The Personal Agent seals its sign-in tokens under Secret
    `personal-agent-token-key`. It is made in milestone 1 Setup step 4; check
    it exists:
@@ -353,7 +351,7 @@ exchange (the account tools) needs Enterprise. Until Setup is done, leave
    kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n ellens-assistant get secret personal-agent-token-key
    ```
 7. **Turn sign-in on.** Set `poppy.auth.enabled: true` and
-   `poppy.auth.gateway.enabled: true` in `profiles/azure/larkmere-mutual.yaml`
+   `poppy.auth.gateway.enabled: true` in `profiles/larkmere-mutual.yaml`
    and `wrenmoor-energy.yaml`. Everything else (`issuer`, `upstream`,
    `scopes`, `scopeHints`, `poppy.account`) is already there. Then
    `make demos`.
@@ -491,7 +489,7 @@ Between takes, close the conversations and clear the assistant's store.
 4. **Reload the page.** It loads `/api/conversations` first, then follows
    `/api/updates`.
 
-Reset Larkmere's guidance only if you changed it (`make azure-memory` restores the
+Reset Larkmere's guidance only if you changed it (`make memory` restores the
 repo's documents and removes what `hack/publish-document.sh` added, as in
 Setup). Redis here is not persistent: if `demo-redis` itself restarts, every
 `pa:*` key goes with it, and the strip starts empty.
@@ -521,7 +519,7 @@ nothing.
     profile's `poppy.allow`.
   - **`client_id`.** It must be exactly
     `https://assistant.<zone>/agent.json`: the same scheme,
-    host and path as `personalAgent.host` in `profiles/azure/ellens-assistant.yaml`
+    host and path as `personalAgent.host` in `profiles/ellens-assistant.yaml`
     and as the allowlist. `jwks_uri` and the redirect URIs must be on that
     host too, and the documents must be served with no redirect (the
     HTTPRoute exposes them as Exact matches).

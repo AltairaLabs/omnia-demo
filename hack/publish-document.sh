@@ -9,11 +9,11 @@
 # account named by azure.memory.storageAccount in deploy/site.yaml (SITE
 # overrides the path), then starts a run of the tenant's memory-ingest CronJob
 # instead of waiting for the hourly one. Entra ID only (--auth-mode login): you
-# need Storage Blob Data Contributor on the account, as for `make azure-memory`.
+# need Storage Blob Data Contributor on the account, as for `make memory`.
 #
 # STAND-IN (docs/stand-ins.md, "The company's document store"): the company's
 # editor adding a document. The file is not in memory-documents/, so the next
-# `make azure-memory` removes it again; that is the reset.
+# `make memory` removes it again; that is the reset.
 #
 # The kube context is kubeContext in site.yaml, the cluster of the install
 # whose storage account this writes to, unless CONTEXT is set explicitly. An
