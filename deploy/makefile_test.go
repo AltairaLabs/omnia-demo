@@ -21,7 +21,12 @@ func runMake(t *testing.T, dir string, args ...string) (string, error) {
 }
 
 func TestMakeOldSiteSaysMove(t *testing.T) {
-	root := t.TempDir()
+	// make cannot cope with a space in a path, so build the root under testdata.
+	root, err := os.MkdirTemp("testdata", "oldsite")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(root) })
 	mk, err := os.ReadFile("../Makefile")
 	if err != nil {
 		t.Fatal(err)
@@ -74,5 +79,25 @@ func TestMakeNeutralTargetsNeedNoCloudBlock(t *testing.T) {
 		if !strings.Contains(out, "--context ctx-a") && !strings.Contains(out, "KUBE_CONTEXT=ctx-a") {
 			t.Errorf("%s does not name the site's context: %q", target, out)
 		}
+	}
+}
+
+func TestMakeBuildLoopResetChecksCloudFirst(t *testing.T) {
+	out, err := runMake(t, "..", "-n", "build-loop-reset", "SITE=deploy/testdata/site-aws.yaml")
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	// make -n prints the recipe; the cloud check must precede the first write.
+	check := strings.Index(out, "no deploy/aws/identity.sh")
+	del := strings.Index(out, " delete ")
+	if check < 0 || del < 0 || check > del {
+		t.Errorf("identity check must come before the first delete: %q", out)
+	}
+	out, err = runMake(t, "..", "build-loop-reset", "SITE=deploy/testdata/site-aws.yaml")
+	if err == nil || !strings.Contains(out, "identity is not available on cloud aws (no deploy/aws/identity.sh)") {
+		t.Errorf("want the dispatch error, got %v %q", err, out)
+	}
+	if strings.Contains(out, "deleting") {
+		t.Errorf("something was deleted before the check: %q", out)
 	}
 }

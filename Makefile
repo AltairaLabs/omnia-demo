@@ -69,8 +69,11 @@ PROFILE_DIR := profiles/azure
 
 # dispatch,<step>: the shell to run deploy/$(CLOUD)/<step>.sh, which first
 # fails clearly when the site's cloud has no such script.
+define need
+test -f deploy/$(CLOUD)/$(1).sh || { echo "$(1) is not available on cloud $(CLOUD) (no deploy/$(CLOUD)/$(1).sh)" >&2; exit 1; }
+endef
 define dispatch
-test -f deploy/$(CLOUD)/$(1).sh || { echo "$(1) is not available on cloud $(CLOUD) (no deploy/$(CLOUD)/$(1).sh)" >&2; exit 1; }; deploy/$(CLOUD)/$(1).sh
+$(call need,$(1)); deploy/$(CLOUD)/$(1).sh
 endef
 
 # The last `make images` build, if any, is in .images.env (IMAGE_REGISTRY and
@@ -136,7 +139,7 @@ omnia-values:
 # the profile and site-values.sh's overlay, and federates its agents.
 demos:
 	@set -euo pipefail; \
-	test -f deploy/$(CLOUD)/demos.sh || { echo "demos is not available on cloud $(CLOUD) (no deploy/$(CLOUD)/demos.sh)" >&2; exit 1; }; \
+	$(call need,demos); \
 	for t in $(TENANTS); do \
 	  CHART=$(CHART) PROFILE_DIR=$(PROFILE_DIR) IMAGE_ENV=$(IMAGE_ENV) deploy/$(CLOUD)/demos.sh "$$t"; \
 	done; \
@@ -245,6 +248,7 @@ BUILD_LOOP_AGENT ?= contract-triage
 .PHONY: build-loop-reset
 build-loop-reset:
 	@set -euo pipefail; \
+	$(call need,identity); \
 	ids=$$($(KUBECTL) -n $(BUILD_LOOP_NS) get arenaprojects -o name | sed 's|.*/||' | grep -E '^$(BUILD_LOOP_AGENT)-[a-z0-9]{8}$$' || true); \
 	for id in $$ids; do \
 	  echo "==> deleting project $$id and what Omnia made for it"; \
@@ -255,7 +259,7 @@ build-loop-reset:
 	  echo "==> deleting agent $(BUILD_LOOP_AGENT)"; \
 	  $(KUBECTL) -n $(BUILD_LOOP_NS) delete agentruntime $(BUILD_LOOP_AGENT) >/dev/null; \
 	fi; \
-	deploy/azure/identity.sh $(BUILD_LOOP_NS); \
+	deploy/$(CLOUD)/identity.sh $(BUILD_LOOP_NS); \
 	echo "==> $(BUILD_LOOP_NS) ready for a take"
 
 # The Arena builder (chart and version from site.yaml builder.*), then the
