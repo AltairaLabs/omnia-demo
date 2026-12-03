@@ -1,0 +1,300 @@
+---
+# Source: omnia-workspace/templates/workspace.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: larkmere-mutual
+  labels:
+    omnia.altairalabs.ai/managed: "true"
+    omnia.altairalabs.ai/workspace: "larkmere-mutual"
+    omnia.altairalabs.ai/environment: "development"
+---
+# Source: omnia-workspace/templates/workspace.yaml
+# secretRef mode: no External Secrets operator, so a Job writes the three
+# tenant Secrets from the admin Secret in the release namespace. The Job runs
+# in the release namespace, where that Secret is, and takes the password as an
+# env var from it (a pod can only reference Secrets in its own namespace), so
+# it needs no right to read Secrets there. Its ServiceAccount's only rights
+# are a Role in the tenant namespace, limited to Secrets: create, and change
+# only the three it owns. The password is URL-encoded, since it sits inside
+# the connection URL, and travels by stdin, never in process arguments.
+#
+# The Job is a post-install/post-upgrade hook, unlike the databases' pre-hook:
+# these Secrets live in a namespace the release creates, and a pre-install
+# hook would run before that namespace (and this Role) existed. Agents start
+# only after the release, so the Secrets still arrive in time.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: workspace-larkmere-mutual-secrets
+  namespace: omnia
+---
+# Source: omnia-workspace/templates/workspace.yaml
+# What this workspace offers whoever installs into it. A Workspace and its
+# agents set the identity annotations; demos pick Providers by name.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: omnia-workspace
+  namespace: larkmere-mutual
+data:
+  workloadIdentityClientId: "cid-1"
+  workloadIdentityTenantId: "tenant-1"
+  providers: "gpt"
+  provider.llm.gpt: "gpt-4o"
+  sessionSecret: omnia-postgres
+  memorySecret: omnia-postgres-memory
+  privacySecret: omnia-postgres-privacy
+  storageClass: "azurefile-nfs"
+---
+# Source: omnia-workspace/templates/workspace.yaml
+# Native NFS scoped to this workspace's subtree of the share
+# (/<account>/<share>/<workspace>/<namespace>), so isolation is enforced by
+# storage: a pod mounting the claim cannot reach another workspace's content.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: workspace-larkmere-mutual-content-nfs
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: azurefile-nfs
+  mountOptions: [vers=4, minorversion=1, sec=sys, nconnect=4]
+  claimRef:
+    apiVersion: v1
+    kind: PersistentVolumeClaim
+    name: workspace-larkmere-mutual-content
+    namespace: larkmere-mutual
+  nfs:
+    server: "stdemo.file.core.windows.net"
+    path: "/stdemo/content/larkmere-mutual/larkmere-mutual"
+---
+# Source: omnia-workspace/templates/workspace.yaml
+# The claim the operator would create lazily on first Arena use; made here
+# with its name and labels so the operator adopts it. Kept on uninstall.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: workspace-larkmere-mutual-content
+  namespace: larkmere-mutual
+  labels:
+    omnia.altairalabs.ai/workspace: "larkmere-mutual"
+    omnia.altairalabs.ai/workspace-managed: "true"
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: azurefile-nfs
+  volumeName: workspace-larkmere-mutual-content-nfs
+  resources:
+    requests:
+      storage: 10Gi
+---
+# Source: omnia-workspace/templates/workspace.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: workspace-larkmere-mutual-secrets
+  namespace: larkmere-mutual
+rules:
+  # create cannot be limited by name: the object does not exist yet.
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames:
+      - omnia-postgres
+      - omnia-postgres-memory
+      - omnia-postgres-privacy
+    verbs: [get, patch, update]
+---
+# Source: omnia-workspace/templates/workspace.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: workspace-larkmere-mutual-secrets
+  namespace: larkmere-mutual
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: workspace-larkmere-mutual-secrets
+subjects:
+  - kind: ServiceAccount
+    name: workspace-larkmere-mutual-secrets
+    namespace: omnia
+---
+# Source: omnia-workspace/templates/workspace.yaml
+apiVersion: omnia.altairalabs.ai/v1alpha1
+kind: Provider
+metadata:
+  name: gpt
+  namespace: larkmere-mutual
+spec:
+  type: openai
+  role: llm
+  model: gpt-4o
+  platform:
+    type: azure
+    region: "swedencentral"
+    endpoint: "https://foundry.example.com"
+  auth:
+    type: workloadIdentity
+  capabilities: [text, streaming, tools, json, vision]
+---
+# Source: omnia-workspace/templates/workspace.yaml
+apiVersion: omnia.altairalabs.ai/v1alpha1
+kind: Provider
+metadata:
+  name: voice
+  namespace: larkmere-mutual
+spec:
+  type: openai
+  role: tts
+  model: neural
+  platform:
+    type: azure
+    region: "swedencentral"
+    endpoint: "https://voice.example.com"
+  auth:
+    type: workloadIdentity
+---
+# Source: omnia-workspace/templates/workspace.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: workspace-larkmere-mutual-secrets
+  namespace: omnia
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 4
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: workspace-larkmere-mutual-secrets
+      containers:
+        - name: secrets
+          image: alpine/k8s:1.31.13
+          env:
+            - name: PGPASSWORD
+              valueFrom: { secretKeyRef: { name: "pg-admin", key: "password" } }
+          command:
+            - /bin/sh
+            - -euc
+            - |
+              test -n "$PGPASSWORD"
+              pw=$(printf %s "$PGPASSWORD" | jq -sRr @uri)
+              kubectl apply -f - <<EOF
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: omnia-postgres
+                namespace: larkmere-mutual
+              type: Opaque
+              stringData:
+                POSTGRES_CONN: "postgres://pgadmin:${pw}@pg.example.com:5432/omnia_sessions_larkmere_mutual?sslmode=require"
+              EOF
+              kubectl apply -f - <<EOF
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: omnia-postgres-memory
+                namespace: larkmere-mutual
+              type: Opaque
+              stringData:
+                POSTGRES_CONN: "postgres://pgadmin:${pw}@pg.example.com:5432/omnia_memory_larkmere_mutual?sslmode=require"
+              EOF
+              kubectl apply -f - <<EOF
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: omnia-postgres-privacy
+                namespace: larkmere-mutual
+              type: Opaque
+              stringData:
+                POSTGRES_CONN: "postgres://pgadmin:${pw}@pg.example.com:5432/omnia_consent_larkmere_mutual?sslmode=require"
+              EOF
+---
+# Source: omnia-workspace/templates/workspace.yaml
+# The PV above mounts the workspace's subtree, and NFS refuses a path that
+# doesn't exist ("No such file or directory"), so every pod using the claim
+# fails to start until something writes it. Omnia's source-sync writes it on a
+# workspace's first content sync; a workspace whose first use is a sandbox or
+# an Arena run never gets one. Create it here, idempotently, through the
+# share-root claim the release namespace already has.
+#
+# Owned by 65532, the uid every Omnia component runs as, as source-sync would
+# have made it. The image runs as root, and a root-owned 2755 subtree refuses
+# the arena controller its project repositories ("arenarepo: lock: mkdir
+# .../arena: permission denied"); the chown also repairs one made that way.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: workspace-larkmere-mutual-subtree
+  namespace: omnia
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 4
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: mkdir
+          image: postgres:17-alpine
+          command: ["/bin/sh", "-euc", "mkdir -p /share/larkmere-mutual/larkmere-mutual && chown 65532:65532 /share/larkmere-mutual /share/larkmere-mutual/larkmere-mutual"]
+          volumeMounts:
+            - { name: share, mountPath: /share }
+      volumes:
+        - name: share
+          persistentVolumeClaim:
+            claimName: content-root
+---
+# Source: omnia-workspace/templates/workspace.yaml
+# The workspace's own databases, created idempotently with the admin login.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: workspace-larkmere-mutual-db
+  namespace: omnia
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 4
+  activeDeadlineSeconds: 300
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: psql
+          image: postgres:17-alpine
+          env:
+            - { name: PGHOST, value: "pg.example.com" }
+            - { name: PGUSER, value: "pgadmin" }
+            - { name: PGSSLMODE, value: require }
+            - { name: PGDATABASE, value: postgres }
+            - name: PGPASSWORD
+              valueFrom: { secretKeyRef: { name: pg-admin, key: password } }
+          command:
+            - /bin/sh
+            - -euc
+            - |
+              psql -v ON_ERROR_STOP=1 -tAc "SELECT 1 FROM pg_database WHERE datname = 'omnia_sessions_larkmere_mutual'" | grep -q 1 \
+                || psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE omnia_sessions_larkmere_mutual"
+              psql -v ON_ERROR_STOP=1 -tAc "SELECT 1 FROM pg_database WHERE datname = 'omnia_memory_larkmere_mutual'" | grep -q 1 \
+                || psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE omnia_memory_larkmere_mutual"
+              psql -v ON_ERROR_STOP=1 -tAc "SELECT 1 FROM pg_database WHERE datname = 'omnia_consent_larkmere_mutual'" | grep -q 1 \
+                || psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE omnia_consent_larkmere_mutual"
+              # pgvector where embeddings are stored: sessions and memory.
+              psql -d omnia_sessions_larkmere_mutual -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS vector;"
+              psql -d omnia_memory_larkmere_mutual -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS vector;"
