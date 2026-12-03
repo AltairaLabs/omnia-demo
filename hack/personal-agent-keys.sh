@@ -10,7 +10,7 @@ set -euo pipefail
 #   hack/personal-agent-keys.sh           once
 #   hack/personal-agent-keys.sh --force   new keys
 #
-# The kube context is CONTEXT (or KUBE_CONTEXT) if set, else aks.kubeContext in
+# The kube context is CONTEXT (or KUBE_CONTEXT) if set, else kubeContext in
 # deploy/site.yaml (SITE overrides the path).
 #
 # Order on a new install: make azure-tenant WS=ellens-assistant

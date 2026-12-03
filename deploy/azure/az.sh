@@ -4,11 +4,11 @@
 
 # az_in <subscription> <az args...>: run az pinned to a subscription. The real
 # az rejects a global argument before the command group, so --subscription goes
-# last. With AZ_PRINT=1 it prints the command instead (used by `run`).
+# last. With RUN_PRINT=1 it prints the command instead (used by `run`).
 az_in() {
   local sub="$1"
   shift
-  if [ "${AZ_PRINT:-0}" = "1" ]; then
+  if [ "${RUN_PRINT:-0}" = "1" ]; then
     echo az "$@" --subscription "$sub"
   else
     az "$@" --subscription "$sub"

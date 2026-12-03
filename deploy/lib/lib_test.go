@@ -139,9 +139,9 @@ func TestRunExecutesWithoutDryRun(t *testing.T) {
 }
 
 // A function given to run prints, under DRY_RUN, the command it would run
-// (AZ_PRINT=1), not its own name.
+// (RUN_PRINT=1), not its own name.
 func TestDryRunPrintsWhatAFunctionWouldRun(t *testing.T) {
-	log, out, err := scripttest.Run(t, libScript+`wrap() { if [ "${AZ_PRINT:-0}" = 1 ]; then echo inner "$@"; else inner "$@"; fi; }
+	log, out, err := scripttest.Run(t, libScript+`wrap() { if [ "${RUN_PRINT:-0}" = 1 ]; then echo inner "$@"; else inner "$@"; fi; }
 DRY_RUN=1 run wrap a b`, siteEnv("site-min.yaml"), nil)
 	if err != nil {
 		t.Fatal(err, out)

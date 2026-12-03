@@ -50,8 +50,8 @@ run() {
   if [ "${DRY_RUN:-0}" = "1" ]; then
     case "$(type -t "$1")" in
       # A wrapper function (az.sh's az_in, azm) prints the command it would
-      # run when AZ_PRINT=1, so the dry run shows that, not the wrapper's name.
-      function) echo "DRY_RUN: $(AZ_PRINT=1 "$@")" ;;
+      # run when RUN_PRINT=1, so the dry run shows that, not the wrapper's name.
+      function) echo "DRY_RUN: $(RUN_PRINT=1 "$@")" ;;
       *) echo "DRY_RUN: $*" ;;
     esac
   else
