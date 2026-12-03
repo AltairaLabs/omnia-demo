@@ -8,8 +8,14 @@ import (
 	"github.com/AltairaLabs/omnia-demo/deploy/scripttest"
 )
 
-const identityScript = `export SITE="$PWD/testdata/${SITEFILE}"; bash ./identity.sh ${TENANT}
+// identityScript runs the federate phase (before the chart), pruneScript the
+// prune phase (after it).
+const (
+	identityScript = `export SITE="$PWD/testdata/${SITEFILE}"; bash ./identity.sh ${TENANT}
 `
+	pruneScript = `export SITE="$PWD/testdata/${SITEFILE}"; bash ./identity.sh --prune ${TENANT}
+`
+)
 
 func identityEnv(extra map[string]string) map[string]string {
 	return tenantEnv("site-full.yaml", extra)
@@ -21,22 +27,26 @@ const identityPrefix = "system:serviceaccount:larkmere-mutual:"
 // (--query [].[name,subject]); a glob, so ? stands for each bracket.
 // staleQuery answers the list of those made for another issuer.
 const (
-	allCredsQuery = "*federated-credential_list*--query_??.?name,subject?_-o_tsv*"
-	staleQuery    = "*federated-credential_list*issuer!=*"
-	memorySAQuery = "*get_sa_memory-*"
+	allCredsQuery  = "*federated-credential_list*--query_??.?name,subject?_-o_tsv*"
+	staleQuery     = "*federated-credential_list*issuer!=*"
+	memorySAQuery  = "*get_sa_memory-*"
+	workspaceQuery = "*get_workspace_*"
+	agentsQuery    = "*get_agentruntime*"
 )
 
 // identityFixtures: the identity and cluster answers. creds is the tsv of the
 // identity's credentials (name, subject), sa the JSON of memory-api's
-// ServiceAccount. Agents are listed too: the script must not federate them.
+// ServiceAccount. The Workspace declares no cloud identity yet, and two agents
+// exist: the script must not federate them.
 func identityFixtures(creds, sa string) map[string]string {
 	return map[string]string{
-		"*identity_show*":    "cid-1",
-		"*account_show*":     "tenant-1",
-		"*aks_show*":         "https://oidc.example.com/",
-		allCredsQuery:        creds,
-		"*get_agentruntime*": "a-facade b-facade ",
-		memorySAQuery:        sa,
+		"*identity_show*": "cid-1",
+		"*account_show*":  "tenant-1",
+		"*aks_show*":      "https://oidc.example.com/",
+		allCredsQuery:     creds,
+		agentsQuery:       "a-facade b-facade ",
+		memorySAQuery:     sa,
+		workspaceQuery:    "",
 	}
 }
 
@@ -53,7 +63,32 @@ func creds(sas ...string) string {
 // The subjects Larkmere (memory on, Key Vault for the account tools) keeps.
 var larkmereWanted = []string{"omnia-identity-models", "privacy-larkmere-mutual", "memory-ingest"}
 
-const noNativeSA = `{"metadata":{"name":"memory-larkmere-mutual-default","annotations":{"other":"x"}}}`
+// Every kind of legacy subject an older install federated.
+var legacyKinds = []string{"a-facade", "arena-worker", "eval-worker", "memory-larkmere-mutual-default", "omnia-identity-foundry"}
+
+const (
+	noNativeSA = `{"metadata":{"name":"memory-larkmere-mutual-default","annotations":{"other":"x"}}}`
+	nativeSA   = `{"metadata":{"name":"memory-larkmere-mutual-default","annotations":{` +
+		`"azure.workload.identity/client-id":"cid-1","azure.workload.identity/tenant-id":"tenant-1","other":"x"}}}`
+	saNotFound = `Error from server (NotFound): serviceaccounts "memory-larkmere-mutual-default" not found`
+)
+
+// firstAndLast returns the index of the first call matching first and of the
+// last call matching last, or -1.
+func firstAndLast(log []string, first, last string) (int, int) {
+	f, l := -1, -1
+	for i, s := range log {
+		if f < 0 && strings.Contains(s, first) {
+			f = i
+		}
+		if strings.Contains(s, last) {
+			l = i
+		}
+	}
+	return f, l
+}
+
+// --- federate ----------------------------------------------------------------
 
 func TestIdentityFederatesOnlyFixedSubjects(t *testing.T) {
 	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil), identityFixtures("", noNativeSA))
@@ -71,7 +106,8 @@ func TestIdentityFederatesOnlyFixedSubjects(t *testing.T) {
 			t.Errorf("no create for %s: %v", sa, log)
 		}
 	}
-	// The cluster's agents are not federated, nor even listed.
+	// The cluster's agents are not federated; with room to spare they are not
+	// even listed.
 	if count(log, "facade") != 0 || count(log, "get agentruntime") != 0 {
 		t.Errorf("agents federated or listed: %v", log)
 	}
@@ -109,99 +145,145 @@ func TestIdentityPrivacyAndMemoryOnlyWhereUsed(t *testing.T) {
 	}
 }
 
-// An identity holds at most 20 credentials: a full one (19 agents and the old
-// workspace identity) must lose every legacy credential before anything is
-// created, or the first create would be refused.
-func TestIdentityDeletesLegacyBeforeCreating(t *testing.T) {
-	var legacy []string
-	for i := 0; i < 19; i++ {
-		legacy = append(legacy, fmt.Sprintf("agent%d-facade", i))
-	}
-	legacy = append(legacy, "omnia-identity-foundry")
-	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil), identityFixtures(creds(legacy...), noNativeSA))
+// Before the chart the workloads still run on the old trust: federate keeps
+// every legacy credential while there is room, and leaves memory-api alone.
+func TestIdentityFederateKeepsLegacyUntilPrune(t *testing.T) {
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil), identityFixtures(creds(legacyKinds...), nativeSA))
 	if err != nil {
 		t.Fatal(err, out)
 	}
 	assertContexts(t, log, testCtx, testSub)
-	for _, sa := range legacy {
-		if count(log, "federated-credential delete", "-g rg-identities", "--identity-name mi-demo-larkmere-mutual", "--name cred-"+sa+" ") != 1 {
-			t.Errorf("legacy %s not deleted: %v", sa, log)
-		}
-	}
-	lastDelete, firstCreate := -1, -1
-	for i, l := range log {
-		if strings.Contains(l, "federated-credential delete") {
-			lastDelete = i
-		}
-		if firstCreate < 0 && strings.Contains(l, "federated-credential create") {
-			firstCreate = i
-		}
-	}
-	if lastDelete < 0 || firstCreate < 0 || lastDelete > firstCreate {
-		t.Errorf("every delete (last %d) must precede the first create (%d): %v", lastDelete, firstCreate, log)
+	if count(log, "delete") != 0 || count(log, "annotate") != 0 {
+		t.Errorf("federate removed old trust: %v", log)
 	}
 	if n := count(log, "federated-credential create"); n != len(larkmereWanted) {
 		t.Errorf("want %d creates, got %d: %v", len(larkmereWanted), n, log)
 	}
 }
 
-// Every legacy subject of the tenant goes: the per-agent and per-workload ones.
-func TestIdentityDeletesEveryLegacyKind(t *testing.T) {
-	legacy := []string{"a-facade", "arena-worker", "eval-worker", "memory-larkmere-mutual-default", "omnia-identity-foundry"}
-	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil),
-		identityFixtures(creds(append(legacy, larkmereWanted...)...), noNativeSA))
+// A full identity (19 agents and the workspace's current cloud identity,
+// omnia-identity-foundry) loses only as many legacy credentials as the wanted
+// ones need, before anything is created: facades of AgentRuntimes that are
+// gone first, and never the subject the Workspace uses now.
+func TestIdentityFederateMakesRoomAtTheLimit(t *testing.T) {
+	var legacy []string
+	agents := ""
+	for i := 0; i < 19; i++ {
+		legacy = append(legacy, fmt.Sprintf("agent%d-facade", i))
+		if i < 17 { // agent17 and agent18 are gone
+			agents += fmt.Sprintf("agent%d-facade ", i)
+		}
+	}
+	legacy = append(legacy, "omnia-identity-foundry")
+	fx := identityFixtures(creds(legacy...), nativeSA)
+	fx[workspaceQuery] = "foundry"
+	fx[agentsQuery] = agents
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
-	if n := count(log, "federated-credential delete"); n != len(legacy) {
-		t.Errorf("want %d deletes, got %d: %v", len(legacy), n, log)
+	assertContexts(t, log, testCtx, testSub)
+	if n := count(log, "federated-credential delete"); n != len(larkmereWanted) {
+		t.Fatalf("want %d deletes (just enough to fit), got %d: %v", len(larkmereWanted), n, log)
 	}
-	for _, sa := range legacy {
+	for _, gone := range []string{"agent17-facade", "agent18-facade"} {
+		if count(log, "federated-credential delete", "--name cred-"+gone+" ") != 1 {
+			t.Errorf("the gone agent's %s should go first: %v", gone, log)
+		}
+	}
+	if count(log, "federated-credential delete", "omnia-identity-foundry") != 0 {
+		t.Errorf("deleted the cloud identity the Workspace uses now: %v", log)
+	}
+	_, lastDelete := firstAndLast(log, "federated-credential delete", "federated-credential delete")
+	firstCreate, _ := firstAndLast(log, "federated-credential create", "federated-credential create")
+	if lastDelete < 0 || firstCreate < 0 || lastDelete > firstCreate {
+		t.Errorf("every delete (last %d) must precede the first create (%d): %v", lastDelete, firstCreate, log)
+	}
+	if n := count(log, "federated-credential create"); n != len(larkmereWanted) {
+		t.Errorf("want %d creates, got %d: %v", len(larkmereWanted), n, log)
+	}
+	if count(log, "annotate") != 0 {
+		t.Errorf("federate touched memory-api: %v", log)
+	}
+}
+
+// With no legacy credential that may go, federate stops before any write.
+func TestIdentityFederateStopsWhenNoRoom(t *testing.T) {
+	var have []string
+	for i := 0; i < 19; i++ {
+		have = append(have, fmt.Sprintf("c%d\tsystem:serviceaccount:other-ns:x%d", i, i))
+	}
+	have = append(have, "cred-foundry\t"+identityPrefix+"omnia-identity-foundry")
+	fx := identityFixtures(strings.Join(have, "\n"), noNativeSA)
+	fx[workspaceQuery] = "foundry"
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil), fx)
+	if err == nil || !strings.Contains(out, "limit 20") {
+		t.Fatalf("want a failure naming the limit, got %v %q", err, out)
+	}
+	assertNoWrites(t, log)
+}
+
+// A Workspace that cannot be read (other than not found) stops the script.
+func TestIdentityStopsWhenWorkspaceUnreadable(t *testing.T) {
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{
+		"FAKE_FAIL": "kubectl * get workspace*", "FAKE_FAIL_MSG": "Error from server (Forbidden): no",
+	}), identityFixtures("", noNativeSA))
+	if err == nil || !strings.Contains(out, "Forbidden") {
+		t.Fatalf("want a failure showing the error, got %v %q", err, out)
+	}
+	assertNoWrites(t, log)
+}
+
+// --- prune ---------------------------------------------------------------------
+
+// After the chart: memory-api loses its native identity, then every legacy
+// credential of the namespace goes; nothing is created.
+func TestIdentityPruneRemovesEveryLegacyKind(t *testing.T) {
+	fx := identityFixtures(creds(append(legacyKinds, larkmereWanted...)...), nativeSA)
+	fx[workspaceQuery] = "models"
+	log, out, err := scripttest.Run(t, pruneScript, identityEnv(nil), fx)
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	assertContexts(t, log, testCtx, testSub)
+	if n := count(log, "federated-credential delete"); n != len(legacyKinds) {
+		t.Errorf("want %d deletes, got %d: %v", len(legacyKinds), n, log)
+	}
+	for _, sa := range legacyKinds {
 		if count(log, "federated-credential delete", "--name cred-"+sa+" ") != 1 {
 			t.Errorf("legacy %s not deleted: %v", sa, log)
 		}
 	}
-	if count(log, "federated-credential create") != 0 {
-		t.Errorf("the wanted credentials exist: %v", log)
+	if count(log, "create") != 0 {
+		t.Errorf("prune created: %v", log)
+	}
+	annotate, _ := firstAndLast(log, "annotate sa", "annotate sa")
+	firstDelete, _ := firstAndLast(log, "federated-credential delete", "federated-credential delete")
+	if annotate < 0 || firstDelete < 0 || annotate > firstDelete {
+		t.Errorf("memory-api is stripped (%d) before the credentials go (%d): %v", annotate, firstDelete, log)
 	}
 }
 
-// A credential whose subject is outside system:serviceaccount:<tenant>: is
-// never this script's to delete, whatever it looks like.
-func TestIdentityLeavesOtherNamespacesAlone(t *testing.T) {
-	have := strings.Join([]string{
-		"c1\tsystem:serviceaccount:other-ns:x-facade",
-		"c2\tsystem:serviceaccount:other-ns:omnia-identity-models",
-		"c3\tsystem:serviceaccount:larkmere-mutual-evil:omnia-identity-foundry",
-		"c4\tsystem:serviceaccount:larkmere-mutual",
-		"c5\trepo:example/repo:ref:refs/heads/main",
-	}, "\n")
-	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil), identityFixtures(have, noNativeSA))
+// Prune never deletes a subject the Workspace still uses as a cloud identity.
+func TestIdentityPruneKeepsTheWorkspaceIdentity(t *testing.T) {
+	fx := identityFixtures(creds(legacyKinds...), noNativeSA)
+	fx[workspaceQuery] = "foundry"
+	log, out, err := scripttest.Run(t, pruneScript, identityEnv(nil), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
-	if count(log, "federated-credential delete") != 0 {
-		t.Errorf("deleted a subject it does not own: %v", log)
+	if count(log, "federated-credential delete", "omnia-identity-foundry") != 0 {
+		t.Errorf("deleted the cloud identity the Workspace uses: %v", log)
 	}
-}
-
-// A failed credential list stops the script before any write.
-func TestIdentityAbortsWhenCredentialListFails(t *testing.T) {
-	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{
-		"FAKE_FAIL": "az identity federated-credential list*",
-	}), identityFixtures(creds("a-facade"), noNativeSA))
-	if err == nil {
-		t.Fatalf("want non-zero exit, got success: %s", out)
+	if count(log, "federated-credential delete") != len(legacyKinds)-1 {
+		t.Errorf("the other legacy credentials go: %v", log)
 	}
-	assertNoWrites(t, log)
 }
 
 // memory-api runs on the Workspace cloud identity: native annotations on its
 // ServiceAccount would make Omnia refuse it (MemoryCloudIdentitiesValid).
 func TestIdentityStripsNativeFromMemoryAPI(t *testing.T) {
-	sa := `{"metadata":{"name":"memory-larkmere-mutual-default","annotations":{` +
-		`"azure.workload.identity/client-id":"cid-1","azure.workload.identity/tenant-id":"tenant-1","other":"x"}}}`
-	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil), identityFixtures(creds(larkmereWanted...), sa))
+	log, out, err := scripttest.Run(t, pruneScript, identityEnv(nil), identityFixtures(creds(larkmereWanted...), nativeSA))
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -221,9 +303,10 @@ func TestIdentityStripsNativeFromMemoryAPI(t *testing.T) {
 	}
 }
 
-func TestIdentityLeavesMemoryWhenSAAbsent(t *testing.T) {
-	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{
-		"FAKE_FAIL": "kubectl * get sa*",
+// No memory-api SA yet (NotFound) is nothing to strip.
+func TestIdentityPruneLeavesMemoryWhenSAAbsent(t *testing.T) {
+	log, out, err := scripttest.Run(t, pruneScript, identityEnv(map[string]string{
+		"FAKE_FAIL": "kubectl * get sa*", "FAKE_FAIL_MSG": saNotFound,
 	}), identityFixtures(creds(larkmereWanted...), ""))
 	if err != nil {
 		t.Fatal(err, out)
@@ -232,37 +315,95 @@ func TestIdentityLeavesMemoryWhenSAAbsent(t *testing.T) {
 	assertNoWrites(t, log)
 }
 
-func TestIdentityIdempotent(t *testing.T) {
-	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil),
-		identityFixtures(creds(larkmereWanted...), noNativeSA))
-	if err != nil {
-		t.Fatal(err, out)
+// Any other failure reading the SA stops prune before it writes anything.
+func TestIdentityPruneStopsWhenSAUnreadable(t *testing.T) {
+	log, out, err := scripttest.Run(t, pruneScript, identityEnv(map[string]string{
+		"FAKE_FAIL": "kubectl * get sa*", "FAKE_FAIL_MSG": "Error from server (Forbidden): no",
+	}), identityFixtures(creds(legacyKinds...), ""))
+	if err == nil || !strings.Contains(out, "Forbidden") {
+		t.Fatalf("want a failure showing the error, got %v %q", err, out)
 	}
-	assertContexts(t, log, testCtx, testSub)
 	assertNoWrites(t, log)
 }
 
+// --- both phases ---------------------------------------------------------------
+
+// A credential whose subject is outside system:serviceaccount:<tenant>: is
+// never this script's to delete, whatever it looks like.
+func TestIdentityLeavesOtherNamespacesAlone(t *testing.T) {
+	have := strings.Join([]string{
+		"c1\tsystem:serviceaccount:other-ns:x-facade",
+		"c2\tsystem:serviceaccount:other-ns:omnia-identity-models",
+		"c3\tsystem:serviceaccount:larkmere-mutual-evil:omnia-identity-foundry",
+		"c4\tsystem:serviceaccount:larkmere-mutual",
+		"c5\trepo:example/repo:ref:refs/heads/main",
+	}, "\n")
+	for _, script := range []string{identityScript, pruneScript} {
+		log, out, err := scripttest.Run(t, script, identityEnv(nil), identityFixtures(have, noNativeSA))
+		if err != nil {
+			t.Fatal(err, out)
+		}
+		if count(log, "federated-credential delete") != 0 {
+			t.Errorf("deleted a subject it does not own: %v", log)
+		}
+	}
+}
+
+// A failed credential list stops the script before any write.
+func TestIdentityAbortsWhenCredentialListFails(t *testing.T) {
+	for _, script := range []string{identityScript, pruneScript} {
+		log, out, err := scripttest.Run(t, script, identityEnv(map[string]string{
+			"FAKE_FAIL": "az identity federated-credential list*",
+		}), identityFixtures(creds("a-facade"), nativeSA))
+		if err == nil {
+			t.Fatalf("want non-zero exit, got success: %s", out)
+		}
+		assertNoWrites(t, log)
+	}
+}
+
+func TestIdentityIdempotent(t *testing.T) {
+	fx := identityFixtures(creds(larkmereWanted...), noNativeSA)
+	fx[workspaceQuery] = "models"
+	for _, script := range []string{identityScript, pruneScript} {
+		log, out, err := scripttest.Run(t, script, identityEnv(nil), fx)
+		if err != nil {
+			t.Fatal(err, out)
+		}
+		assertContexts(t, log, testCtx, testSub)
+		assertNoWrites(t, log)
+	}
+}
+
 func TestIdentityDryRun(t *testing.T) {
-	sa := `{"metadata":{"annotations":{"azure.workload.identity/client-id":"cid-1"}}}`
-	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{"DRY_RUN": "1"}),
-		identityFixtures(creds("a-facade"), sa))
+	env := identityEnv(map[string]string{"DRY_RUN": "1"})
+	log, out, err := scripttest.Run(t, identityScript, env, identityFixtures(creds("a-facade"), nativeSA))
 	if err != nil {
 		t.Fatal(err, out)
 	}
 	assertContexts(t, log, testCtx, testSub)
 	assertNoWrites(t, log)
-	for _, want := range []string{"DRY_RUN: az", "federated-credential create", "federated-credential delete",
-		"DRY_RUN: kubectl", "azure.workload.identity/client-id-"} {
+	if !strings.Contains(out, "DRY_RUN: az identity federated-credential create") {
+		t.Errorf("federate dry run lacks the create:\n%s", out)
+	}
+	log, out, err = scripttest.Run(t, pruneScript, env, identityFixtures(creds("a-facade"), nativeSA))
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	assertNoWrites(t, log)
+	for _, want := range []string{"DRY_RUN: az identity federated-credential delete", "DRY_RUN: kubectl", "azure.workload.identity/client-id-"} {
 		if !strings.Contains(out, want) {
-			t.Errorf("out lacks %q:\n%s", want, out)
+			t.Errorf("prune dry run lacks %q:\n%s", want, out)
 		}
 	}
 }
 
 func TestIdentityUsage(t *testing.T) {
-	_, out, err := scripttest.Run(t, `export SITE="$PWD/testdata/site-full.yaml"; bash ./identity.sh`, nil, nil)
-	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "usage") {
-		t.Errorf("want usage error, got %v %q", err, out)
+	for _, args := range []string{"", "--prune"} {
+		_, out, err := scripttest.Run(t, `export SITE="$PWD/testdata/site-full.yaml"; bash ./identity.sh `+args, nil, nil)
+		if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "usage") {
+			t.Errorf("%q: want usage error, got %v %q", args, err, out)
+		}
 	}
 }
 

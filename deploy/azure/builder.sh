@@ -43,4 +43,6 @@ quiet=/dev/null
 if [ "${DRY_RUN:-0}" = "1" ]; then quiet=/dev/stdout; fi
 run "${HELM[@]}" upgrade --install arena-builder "$chart" "${args[@]}" >"$quiet"
 
+# Federate only, never --prune: this chart does not apply the Workspace, so
+# nothing here shows the workloads have left their old trust.
 bash "$here/identity.sh" "$tenant"

@@ -52,11 +52,12 @@ make builder                      # the Arena builder, in Halvern Partners
 For each tenant, `make demos`:
 1. makes the workspace's Azure side (`make azure-tenant WS=<tenant>`): its
    namespace, databases, Foundry Providers, content volume and managed identity;
-2. federates the identity for the workspace's cloud identity `models`, once,
-   and removes any per-agent credentials of an older install;
+2. federates the identity for the workspace's cloud identity `models`, once;
 3. installs `charts/omnia-demo` with `profiles/common.yaml`, the tenant's file
    and your site's values; the Workspace declares `models` as the default
-   identity of every agent and platform workload.
+   identity of every agent and platform workload;
+4. once the install succeeds, removes the per-agent credentials of an older
+   install.
 
 The order of a first install, the Azure resources and rights it needs, and the
 day-two operations are in [`deploy/azure/README.md`](deploy/azure/README.md).

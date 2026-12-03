@@ -135,8 +135,10 @@ func TestSiteValuesHasNoCommittedTenant(t *testing.T) {
 const builderScript = `export SITE="$PWD/testdata/${SITEFILE}"; bash ./builder.sh larkmere-mutual azure-gpt
 `
 
+// A legacy facade credential and memory-api with native identity: the builder
+// federates only, so neither is touched.
 func builderFixtures() map[string]string {
-	return identityFixtures("", "")
+	return identityFixtures(creds("a-facade"), nativeSA)
 }
 
 func TestBuilderUsesSiteChart(t *testing.T) {
@@ -171,8 +173,11 @@ func TestBuilderUsesSiteChart(t *testing.T) {
 	// identity.sh follows: the builder's agent runs on the workspace's cloud
 	// identity, so it is the one subject federated, and no facade.
 	if count(log[1:], "federated-credential create", "--subject system:serviceaccount:larkmere-mutual:omnia-identity-models ") != 1 ||
-		count(log, "facade") != 0 {
+		count(log, "federated-credential create", "facade") != 0 {
 		t.Errorf("identity did not run after the install: %v", log)
+	}
+	if count(log, "delete") != 0 || count(log, "annotate") != 0 {
+		t.Errorf("the builder pruned: %v", log)
 	}
 }
 
@@ -215,9 +220,9 @@ const demosScript = `export SITE="$PWD/testdata/${SITEFILE}"; export CHART=../..
 bash ./demos.sh ${TENANT}
 `
 
-// The workspace's identity in the cloud first (tenant.sh), its federation and
-// the removal of the legacy credentials (identity.sh), then the chart, which
-// moves the agents onto the Workspace cloud identity. Nothing runs after it.
+// The workspace's identity in the cloud first (tenant.sh), its federation
+// (identity.sh), then the chart, which moves the agents onto the Workspace
+// cloud identity; only the prune of the old trust runs after it.
 func TestDemosOrder(t *testing.T) {
 	log, out, err := scripttest.Run(t, demosScript, tenantEnv("site-full.yaml", nil), demosFixtures())
 	if err != nil {
@@ -239,8 +244,8 @@ func TestDemosOrder(t *testing.T) {
 	if tenantAt < 0 || cmAt < 0 || demoAt < 0 || idAt < 0 || !(tenantAt < cmAt && cmAt < idAt && idAt < demoAt) {
 		t.Fatalf("order tenant=%d configmap=%d identity=%d demo=%d: %v", tenantAt, cmAt, idAt, demoAt, log)
 	}
-	if demoAt != len(log)-1 {
-		t.Errorf("nothing runs after the chart: %v", log[demoAt+1:])
+	if count(log[demoAt+1:], "helm") != 0 || count(log[demoAt+1:], "create") != 0 {
+		t.Errorf("only the prune runs after the chart: %v", log[demoAt+1:])
 	}
 	for _, s := range append([]string{"profiles/common.yaml", "profiles/larkmere-mutual.yaml",
 		"--set namespace=larkmere-mutual", "--wait --timeout 10m"}, demosIdentitySets...) {
@@ -268,6 +273,47 @@ var demosIdentitySets = []string{
 	`--set-string memory.serviceAccountAnnotations.azure\.workload\.identity/client-id=cid-1`,
 	`--set-string memory.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=tenant-1`,
 	`--set-string memory.podLabels.azure\.workload\.identity/use=true`,
+}
+
+// Omnia's migration order: the old trust (a facade credential, memory-api's
+// native annotations) is removed only after the chart has applied the
+// Workspace; a failed install leaves it in place.
+func TestIdentityPruneAfterChart(t *testing.T) {
+	fx := demosFixtures()
+	fx[allCredsQuery] = creds("a-facade")
+	fx[memorySAQuery] = nativeSA
+	log, out, err := scripttest.Run(t, demosScript, tenantEnv("site-full.yaml", nil), fx)
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	idx := func(parts ...string) int {
+		for i, l := range log {
+			if count([]string{l}, parts...) == 1 {
+				return i
+			}
+		}
+		return -1
+	}
+	tenantAt := idx("helm", "upgrade --install workspace-larkmere-mutual")
+	createAt := idx("federated-credential create")
+	demoAt := idx("helm", "upgrade --install larkmere-mutual ")
+	annotateAt := idx("annotate sa memory-larkmere-mutual-default")
+	pruneAt := idx("federated-credential delete", "--name cred-a-facade ")
+	if tenantAt < 0 || createAt < 0 || demoAt < 0 || annotateAt < 0 || pruneAt < 0 ||
+		!(tenantAt < createAt && createAt < demoAt && demoAt < annotateAt && annotateAt < pruneAt) {
+		t.Fatalf("order tenant=%d federate=%d chart=%d strip=%d prune=%d: %v", tenantAt, createAt, demoAt, annotateAt, pruneAt, log)
+	}
+
+	fx[workspaceQuery] = ""
+	log, out, err = scripttest.Run(t, demosScript, tenantEnv("site-full.yaml", map[string]string{
+		"FAKE_FAIL": "helm * upgrade --install larkmere-mutual *",
+	}), fx)
+	if err == nil {
+		t.Fatalf("want the failed install to fail demos.sh: %s", out)
+	}
+	if count(log, "federated-credential delete") != 0 || count(log, "annotate") != 0 {
+		t.Errorf("old trust removed after a failed install: %v", log)
+	}
 }
 
 func TestDemosNeedsCloudIdentity(t *testing.T) {

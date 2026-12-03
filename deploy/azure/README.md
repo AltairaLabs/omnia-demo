@@ -79,7 +79,8 @@ Jobs, so the context needs rights to do that and to read AgentRuntimes.
    `.images.env`. Skip it only if you pin published images in the profiles.
    Nothing is published from this repository.
 6. **`make demos`** installs every tenant: its Azure side, the federation of
-   its identity (`identity.sh`), then the chart. `make demos
+   its identity (`identity.sh`), the chart, then, once the chart is applied,
+   the removal of the old per-agent trust (`identity.sh --prune`). `make demos
    TENANTS=larkmere-mutual` does one.
 7. **`make azure-poppy`** makes the DNS records, the Key Vault key and the right
    to use it. It reads each Poppy tenant's identity, which `make demos` made,
@@ -143,9 +144,11 @@ fixture site file, with no cluster.
 
 - **A new agent needs nothing.** Every agent, including one made at run time
   (Try it, a Dreaming replay, a deploy through the API), runs on the Workspace
-  cloud identity `models`, whose one subject `identity.sh` federated. It also
-  deletes the per-agent and per-workload credentials of an older install
-  (before it creates any: an identity holds at most 20).
+  cloud identity `models`, whose one subject `identity.sh` federated. The
+  per-agent and per-workload credentials of an older install go only after
+  the chart has moved the workloads off them (`identity.sh --prune`); before
+  that, `identity.sh` deletes just enough of them to fit an identity's 20,
+  never the cloud identity the Workspace uses at the time.
 - **`make azure-tenant-remove WS=<tenant>`** uninstalls the workspace release.
   Its databases, volume content and identity stay.
 - **`DRY_RUN=1`** before any target prints each write as `DRY_RUN: <command>`

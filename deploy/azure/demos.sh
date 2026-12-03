@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Install one demo tenant: its Azure side (tenant.sh), the federation of its
-# identity (identity.sh), then the omnia-demo chart with the profile, your
-# site's values and the workspace's identity. What `make demos` runs for each
-# tenant.
+# identity (identity.sh), the omnia-demo chart with the profile, your site's
+# values and the workspace's identity, then the removal of the trust the chart
+# made unused (identity.sh --prune). What `make demos` runs for each tenant.
 #
 #   deploy/azure/demos.sh <tenant>
 #
@@ -83,8 +83,10 @@ identity_set=(--set-string "workspace.cloudIdentity.azure.tenantID=$tenant_id"
   --set-string "workspace.cloudIdentity.azure.clientID=$client_id"
   "${privacy_set[@]}" "${memory_set[@]}")
 
-# Federate before the chart moves the agents onto the cloud identity, and
-# remove the per-agent credentials (an identity holds at most 20).
+# Omnia's "Move from per-agent federation" order: federate the new subject
+# (the old trust stays, so the workloads keep working), apply the Workspace,
+# and only once it is applied remove the old trust. A failed or timed-out
+# install stops here (set -e) and the old trust stays.
 bash "$here/identity.sh" "$tenant"
 
 quiet=/dev/null
@@ -94,3 +96,5 @@ run "${HELM[@]}" upgrade --install "$tenant" "$chart" -n "$tenant" \
   --set "namespace=$tenant" ${image_set[@]+"${image_set[@]}"} \
   "${identity_set[@]}" \
   --wait --timeout 10m >"$quiet"
+
+bash "$here/identity.sh" --prune "$tenant"
