@@ -11,8 +11,8 @@
 #   deploy/lib/demos.sh <tenant>
 #
 # Environment (make sets them): CHART (default charts/omnia-demo), PROFILE_DIR
-# (default profiles), IMAGE_ENV (default .images.env; when the file
-# exists its IMAGE_REGISTRY and IMAGE_TAG replace the chart's image pins).
+# (default profiles), and IMAGE_REGISTRY with IMAGE_TAG (both or neither; both
+# replace the chart's image pins).
 # DRY_RUN=1 prints each write instead of running it.
 set -euo pipefail
 
@@ -31,7 +31,14 @@ tenant_step="$(cloud_step tenant)"
 
 chart="${CHART:-charts/omnia-demo}"
 profile_dir="${PROFILE_DIR:-profiles}"
-image_env="${IMAGE_ENV:-.images.env}"
+
+# Both or neither, before anything is made.
+if [ -n "${IMAGE_REGISTRY:-}" ] || [ -n "${IMAGE_TAG:-}" ]; then
+  if [ -z "${IMAGE_REGISTRY:-}" ] || [ -z "${IMAGE_TAG:-}" ]; then
+    echo "set both IMAGE_REGISTRY and IMAGE_TAG" >&2
+    exit 1
+  fi
+fi
 
 # The site's values first: a missing field stops here, before anything is made.
 overlay="$(mktemp)"
@@ -40,11 +47,9 @@ trap 'rm -f "$overlay" "$tenant_values"' EXIT
 bash "$here/site-values.sh" "$tenant" >"$overlay"
 
 image_set=()
-if [ -f "$image_env" ]; then
-  reg="$(awk -F' *:?= *' '$1=="IMAGE_REGISTRY"{print $2}' "$image_env")"
-  tag="$(awk -F' *:?= *' '$1=="IMAGE_TAG"{print $2}' "$image_env")"
-  image_set=(--set-string "images.registry=$reg" --set-string "images.tag=$tag")
-  echo "==> Images: $reg, tag $tag ($image_env)"
+if [ -n "${IMAGE_REGISTRY:-}" ]; then
+  image_set=(--set-string "images.registry=$IMAGE_REGISTRY" --set-string "images.tag=$IMAGE_TAG")
+  echo "==> Images: $IMAGE_REGISTRY, tag $IMAGE_TAG"
 fi
 
 echo "==> $tenant"

@@ -31,7 +31,7 @@ Your install, ready before the first command:
 | A ClusterSecretStore holding an AI gateway key (optional) | the scope guardrail on Larkmere's member assistant. Without it the guardrail is off | `guardrail.*` |
 | NFS storage account (optional) | a shared content volume per tenant | `contentVolume.nfs.*` |
 | A resource group for a Blob storage account (optional) | `make azure-storage` creates the account in it (or uses one you already have): one private container per tenant, `<tenant>-documents`, holding the company's documents for institutional memory. Without a `memory` block, memory is off for every tenant | `memory.*` |
-| An ACR (optional, you bring it) | `make images` builds the demo images into it | `images.*` |
+| A registry with your own dev image build (optional) | `make demos IMAGE_REGISTRY=... IMAGE_TAG=...` runs the images from it | not built here |
 
 On your machine: `az`, `kubectl`, `helm`, `jq` and mikefarah `yq` v4, signed in
 to the subscription, with a kubeconfig context for the cluster
@@ -80,9 +80,10 @@ Jobs, so the context needs rights to do that and to read AgentRuntimes.
    **`hack/personal-agent-keys.sh`**. The assistant's namespace must exist
    before its keys, and its Deployment cannot start without them. The script
    reads the kube context from `CONTEXT`, `KUBE_CONTEXT` or `aks.kubeContext`.
-5. **`make images`** builds the demo images into your registry and writes
-   `.images.env`. Skip it only if you pin published images in the profiles.
-   Nothing is published from this repository.
+5. **Dev images** (optional) are not built here. If you built your own into a
+   registry, pass `IMAGE_REGISTRY` and `IMAGE_TAG` (both) to `make demos`;
+   otherwise the profiles' published pins are used. Nothing is published from
+   this repository.
 6. **`make demos`** installs every tenant: its Azure side, the federation of
    its identity (`identity.sh`), the chart, then, once the chart is applied,
    the removal of the old per-agent trust (`identity.sh --prune`). `make demos

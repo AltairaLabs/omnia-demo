@@ -34,8 +34,8 @@ dataAnalyst: { enabled: true }
 # PeerAuthentication it would need a workload-scoped PERMISSIVE one (Omnia's
 # "Sandboxes and a service mesh").
 #
-# Its image (omnia-demo-analyst-sandbox) has no ghcr tag yet: `make images`
-# builds it into the dev registry, or run the publish workflow and pin its
+# Its image (omnia-demo-analyst-sandbox) has no ghcr tag yet: your own build
+# (IMAGE_REGISTRY, IMAGE_TAG), or run the publish workflow and pin its
 # sha-<short> here as image.tag, like the pins in common.yaml. Without one the
 # sandbox pod can't pull, and the first tool call times out.
 analystWorkbench:

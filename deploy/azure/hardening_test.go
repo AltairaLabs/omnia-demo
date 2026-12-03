@@ -14,29 +14,6 @@ func siteWithScript(edit, script string) string {
 export SITE="$d/site.yaml"; ` + script
 }
 
-// --- make images -----------------------------------------------------------
-
-// A dry run records nothing: .images.env names the tag that make demos deploys,
-// and a tag that was never built would be deployed next.
-func TestImagesDryRunDoesNotWriteTheEnvFile(t *testing.T) {
-	log, out, err := scripttest.Run(t, `export IMAGE_ENV="$(mktemp -d)/images.env"; export SITE="$PWD/testdata/site-full.yaml"
-printf 'IMAGE_TAG := old\n' > "$IMAGE_ENV"
-bash ./images.sh a,ctx-a,a/Dockerfile
-echo "file: $(cat "$IMAGE_ENV")"`, map[string]string{"DRY_RUN": "1"}, nil)
-	if err != nil {
-		t.Fatal(err, out)
-	}
-	if len(log) != 0 {
-		t.Errorf("a dry run builds nothing: %v", log)
-	}
-	if !strings.Contains(out, "file: IMAGE_TAG := old") {
-		t.Errorf("the env file was overwritten: %q", out)
-	}
-	if !strings.Contains(out, "DRY_RUN: write ") || !strings.Contains(out, "IMAGE_TAG := dev-") {
-		t.Errorf("say what would be written: %q", out)
-	}
-}
-
 // --- External Secrets: the databases Job's admin Secret --------------------
 
 func TestTenantPassesDBAdminSecretInExternalSecretMode(t *testing.T) {

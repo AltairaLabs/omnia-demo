@@ -127,3 +127,19 @@ func TestMakeNeutralStepsRunLib(t *testing.T) {
 		}
 	}
 }
+
+// IMAGE_REGISTRY and IMAGE_TAG reach demos.sh, which turns them into
+// --set-string for helm (tested in deploy/lib); `make images` is gone.
+func TestMakeDemosPassesImageOverride(t *testing.T) {
+	out, err := runMake(t, "..", "-n", "demos", "SITE=deploy/testdata/site-azure.yaml",
+		"IMAGE_REGISTRY=r.example.com", "IMAGE_TAG=dev-1")
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	if !strings.Contains(out, "IMAGE_REGISTRY=r.example.com IMAGE_TAG=dev-1 deploy/lib/demos.sh") {
+		t.Errorf("override not passed to demos.sh: %q", out)
+	}
+	if _, err := runMake(t, "..", "-n", "images", "SITE=deploy/testdata/site-azure.yaml"); err == nil {
+		t.Error("make images should no longer exist")
+	}
+}

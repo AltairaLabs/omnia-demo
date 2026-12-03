@@ -38,9 +38,6 @@ notes/
 deploy/site.yaml
 deploy/azure/site.yaml
 
-# The last `make images` dev build (Makefile)
-.images.env
-
 # A local site file holding a deployment's real values (kept out of git; the
 # committed renders in deploy/azure/testdata/golden use synthetic ones).
 deploy/azure/testdata/site-ours.yaml

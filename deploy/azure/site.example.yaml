@@ -184,15 +184,6 @@ guardrail:
   # The key's name in that store.
   key: example-gateway-api-key
 
-# Optional: needed only for `make images`.
-images:
-  # Registry name to build into (you bring it; omnia-demo never creates one).
-  registry: exampleregistry
-  # Registry login server.
-  loginServer: exampleregistry.azurecr.io
-  # Subscription the registry lives in.
-  subscription: 00000000-0000-0000-0000-000000000000
-
 # Optional: needed only for `make builder`.
 builder:
   # Helm chart source for omnia-arena-builder.

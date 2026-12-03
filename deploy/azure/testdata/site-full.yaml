@@ -74,10 +74,6 @@ poppy:
 guardrail:
   clusterSecretStore: store-demo
   key: gateway-api-key
-images:
-  registry: demoreg
-  loginServer: demoreg.azurecr.io
-  subscription: 00000000-0000-0000-0000-000000000000
 builder:
   chart: oci://registry.example.com/charts/omnia-arena-builder
   version: 0.0.0

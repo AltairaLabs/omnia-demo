@@ -131,16 +131,30 @@ func TestDemosHookFailureStops(t *testing.T) {
 	}
 }
 
-func TestDemosUsesImagesEnv(t *testing.T) {
-	log, out, err := scripttest.Run(t, inTree(".", `printf 'IMAGE_REGISTRY := r.example.com\nIMAGE_TAG := dev-1\n' > images.env
-export IMAGE_ENV="$PWD/images.env"
-`+demosRun), nil, nil)
+// IMAGE_REGISTRY and IMAGE_TAG together replace the chart's image pins.
+func TestDemosImageOverride(t *testing.T) {
+	log, out, err := scripttest.Run(t, inTree(".", demosRun), map[string]string{
+		"IMAGE_REGISTRY": "r.example.com", "IMAGE_TAG": "dev-1",
+	}, nil)
 	if err != nil {
 		t.Fatal(err, out)
 	}
 	at := indexOf(log, "upgrade --install larkmere-mutual ")
 	if at < 0 || !strings.Contains(log[at], "--set-string images.registry=r.example.com --set-string images.tag=dev-1") {
-		t.Errorf("images from .images.env not passed: %v", log)
+		t.Errorf("image override not passed: %v", log)
+	}
+}
+
+// One without the other fails before anything is made or installed.
+func TestDemosImageOverrideNeedsBoth(t *testing.T) {
+	for _, env := range []map[string]string{{"IMAGE_REGISTRY": "r.example.com"}, {"IMAGE_TAG": "dev-1"}} {
+		log, out, err := scripttest.Run(t, inTree(".", demosRun), env, nil)
+		if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "set both IMAGE_REGISTRY and IMAGE_TAG") {
+			t.Errorf("%v: want exit 1 naming both variables, got %v %q", env, err, out)
+		}
+		if len(log) != 0 {
+			t.Errorf("%v: nothing may run first: %v", env, log)
+		}
 	}
 }
 

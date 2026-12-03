@@ -37,8 +37,8 @@ If that changes, add a PeerAuthentication selecting only grid-data's pods with
 ## Checks (once, after the upgrade)
 
 The sandbox image, `omnia-demo-analyst-sandbox`, must exist where the chart
-looks. `make images` builds it into the dev registry with the others; for
-ghcr, run the publish workflow and pin its `sha-<short>` as
+looks. Build it into your own registry and pass `IMAGE_REGISTRY` and `IMAGE_TAG` to
+`make demos`; for ghcr, run the publish workflow and pin its `sha-<short>` as
 `analystWorkbench.image.tag` in the Wrenmoor profile. Otherwise the sandbox
 pod sits in ImagePullBackOff and the first tool call times out after 8m.
 

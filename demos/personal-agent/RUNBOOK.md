@@ -83,7 +83,7 @@ already has the demos you can skip what's done.
 5. **Images.** No published personal-agent image is pinned yet, and the
    pinned demo-sites image has no `ellens-assistant` site:
    ```bash
-   make images
+   make demos IMAGE_REGISTRY=<registry> IMAGE_TAG=<tag>   # your own build
    ```
    Without it the personal-agent pod sits in `ImagePullBackOff` and
    `make demos` times out.
@@ -340,13 +340,12 @@ exchange (the account tools) needs Enterprise. Until Setup is done, leave
 5. **Rebuild the stub image.** The pinned stub image (`mortgageUnderwriting`
    and `wren` in `profiles/azure/common.yaml`) predates the account routes.
    Without the new image the account tools answer 404.
+   Build the images into your registry (not done in this repository), then
    ```bash
-   make images
+   make demos IMAGE_REGISTRY=<registry> IMAGE_TAG=<tag>
    ```
-   `make images` writes `.images.env`, and `make demos` then runs every image
-   from that build instead of the profile's pins. There is nothing to re-pin
-   by hand. `rm .images.env` goes back to the pins. (To pin instead, set those
-   two keys in `profiles/azure/common.yaml`.)
+   runs every image from that build instead of the profile's pins. (To pin
+   instead, set those two keys in `profiles/azure/common.yaml`.)
 6. **The token key.** The Personal Agent seals its sign-in tokens under Secret
    `personal-agent-token-key`. It is made in milestone 1 Setup step 4; check
    it exists:

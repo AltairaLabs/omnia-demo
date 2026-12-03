@@ -243,32 +243,6 @@ func TestPrivacyKeepsNativeIdentity(t *testing.T) {
 	}
 }
 
-func TestImagesReadsSite(t *testing.T) {
-	log, out, err := scripttest.Run(t, `export IMAGE_ENV="$(mktemp -d)/images.env"; export SITE="$PWD/testdata/site-full.yaml"
-bash ./images.sh a,ctx-a,a/Dockerfile b,.,b/Dockerfile
-cat "$IMAGE_ENV"`, nil, nil)
-	if err != nil {
-		t.Fatal(err, out)
-	}
-	if count(log, "az acr build", "--subscription "+testSub, "--registry demoreg", "--image a:dev-") != 1 ||
-		count(log, "az acr build", "--registry demoreg", "--image b:dev-") != 1 {
-		t.Errorf("builds: %v", log)
-	}
-	if !strings.Contains(out, "IMAGE_REGISTRY := demoreg.azurecr.io") || !strings.Contains(out, "IMAGE_TAG := dev-") {
-		t.Errorf("env file: %q", out)
-	}
-}
-
-func TestImagesNeedsRegistry(t *testing.T) {
-	log, out, err := scripttest.Run(t, `export SITE="$PWD/testdata/site-min.yaml"; bash ./images.sh a,.,a/Dockerfile`, nil, nil)
-	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "site.yaml: images.registry is required") {
-		t.Errorf("want exit 1 naming images.registry, got %v %q", err, out)
-	}
-	if len(log) != 0 {
-		t.Errorf("no build without a registry: %v", log)
-	}
-}
-
 // With personalAgent on, the chart names the Companies by their hosts in
 // knownCompanies and refuses to render without them.
 func TestAssistantNeedsKnownCompanies(t *testing.T) {

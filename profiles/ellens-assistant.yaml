@@ -13,10 +13,10 @@
 # Deployment cannot start without the keys, so helm --wait would hang):
 #   make azure-tenant WS=ellens-assistant
 #   hack/personal-agent-keys.sh
-#   make images        # no published personal-agent image is pinned yet
-#   make demos TENANTS=ellens-assistant
-# Without `make images` (.images.env) the personal-agent pod sits in
-# ImagePullBackOff and make demos times out.
+#   make demos TENANTS=ellens-assistant IMAGE_REGISTRY=<registry> IMAGE_TAG=<tag>
+#                      # no published personal-agent image is pinned yet
+# Without your own image build (IMAGE_REGISTRY and IMAGE_TAG) the
+# personal-agent pod sits in ImagePullBackOff and make demos times out.
 workspace:
   displayName: Ellen's assistant
   description: Stand-in for a person's own Personal Agent (Ellen Whitcomb). Not a company; it talks to Larkmere Mutual and Wrenmoor Energy over Poppy.
@@ -29,7 +29,7 @@ personalAgent:
   # the assistant's prompt.
   # No pin: the sha-682590d build common.yaml pins predates the
   # personal-agent image, and the demo-sites image it pins has no
-  # ellens-assistant site. Run both from `make images` (.images.env), or pin
+  # ellens-assistant site. Run both from your own build (IMAGE_REGISTRY, IMAGE_TAG), or pin
   # a publish of a later commit here.
   #
   # The page (templates/assistant-page.yaml) is served by the catalogue

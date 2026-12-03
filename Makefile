@@ -18,13 +18,13 @@
 #   make demos                          every tenant
 #   make demos TENANTS=wrenmoor-energy  one tenant
 #   make builder                        the Arena builder, for Halvern Partners
-#   make images                         build every image into the dev registry
+#   make demos IMAGE_REGISTRY=<registry> IMAGE_TAG=<tag>
+#                                       run every image from a registry you built
+#                                       into, instead of the chart's pins (both or neither)
 #
-# `make images` builds each demo image into your registry (site.yaml azure.images.*)
-# with `az acr build`, tagged dev-<commit>, and records the registry and tag in
-# .images.env. While that file exists, `make demos` runs
-# every image from that build instead of the profile's pins; delete it to
-# go back. Nothing is published from this repository.
+# Building dev images is not done here: it needs source and registry access
+# only maintainers have, so it lives in internal tooling. Nothing is published
+# from this repository.
 #
 # Requires deploy/site.yaml, mikefarah yq v4, and your cloud's CLI and
 # kubectl/helm access to your cluster. SITE points at another site file
@@ -36,7 +36,7 @@ SHELL := bash
 # (profiles/ellens-assistant.yaml). Its first install needs, in order:
 # `make tenant WS=ellens-assistant` (the namespace),
 # `CONTEXT=$(KUBE_CONTEXT) hack/personal-agent-keys.sh` (its keys) and
-# `make images` (no personal-agent image is pinned yet); without the keys or
+# your own image build (IMAGE_REGISTRY and IMAGE_TAG; no personal-agent image is pinned yet); without the keys or
 # the image, `make demos` waits out its 10m timeout.
 # ellens-assistant before halvern-partners: the catalogue's nginx (in halvern-partners) resolves assistant-page.ellens-assistant at start and crashes if that Service doesn't exist yet.
 TENANTS          ?= larkmere-mutual wrenmoor-energy ellens-assistant halvern-partners halvern-research
@@ -87,22 +87,11 @@ define neutral
 $(call need_hooks); deploy/lib/$(1).sh
 endef
 
-# The last `make images` build, if any, is in .images.env (IMAGE_REGISTRY and
-# IMAGE_TAG). `make demos` reads it when its recipe runs, not when make starts,
-# so `make images demos` deploys the build it just made.
-IMAGE_ENV := .images.env
+# Dev images: both or neither (deploy/lib/demos.sh enforces it before any write).
+IMAGE_REGISTRY ?=
+IMAGE_TAG      ?=
 
-# name,build context,Dockerfile — the images publish.yml builds, by repository.
-IMAGES := \
-  omnia-demo-memory-ingestion,memory-ingestion,memory-ingestion/Dockerfile \
-  omnia-demo-memory-seeder,.,services/memory-seeder/Dockerfile \
-  omnia-demo-mortgage-underwriting,.,services/mortgage-underwriting/Dockerfile \
-  omnia-demo-personal-agent,.,services/personal-agent/Dockerfile \
-  omnia-demo-sharepoint-adapter,.,services/sharepoint-adapter/Dockerfile \
-  omnia-demo-sites,.,services/demo-sites/Dockerfile \
-  omnia-demo-analyst-sandbox,services/analyst-sandbox,services/analyst-sandbox/Dockerfile
-
-.PHONY: demos builder lint images tenant tenant-remove poppy storage memory omnia-values
+.PHONY: demos builder lint tenant tenant-remove poppy storage memory omnia-values
 
 # A tenant's cloud side on your own Omnia install, described by
 # deploy/site.yaml. DRY_RUN=1 prints every write.
@@ -153,12 +142,9 @@ demos:
 	@set -euo pipefail; \
 	$(call need_hooks); \
 	for t in $(TENANTS); do \
-	  CHART=$(CHART) PROFILE_DIR=$(PROFILE_DIR) IMAGE_ENV=$(IMAGE_ENV) deploy/lib/demos.sh "$$t"; \
+	  CHART=$(CHART) PROFILE_DIR=$(PROFILE_DIR) IMAGE_REGISTRY=$(IMAGE_REGISTRY) IMAGE_TAG=$(IMAGE_TAG) deploy/lib/demos.sh "$$t"; \
 	done; \
 	echo "==> Demo tenants installed: $(TENANTS)"
-
-images:
-	@IMAGE_ENV=$(IMAGE_ENV) $(call dispatch,images) $(IMAGES)
 
 # The eval-gated canary on Larkmere Mutual's member assistant (agent pii-chat,
 # values piiChat.canary).
