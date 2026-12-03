@@ -153,7 +153,7 @@ unreadable), each logged as `skip blob` or `skip file`.
 
 1. `make memory` (`deploy/azure/memory.sh`) creates a private Blob
    container, `<tenant>-documents`, in the storage account named by
-   `memory.storageAccount` in `deploy/site.yaml`, and uploads the
+   `azure.memory.storageAccount` in `deploy/site.yaml`, and uploads the
    tenant's `memory-documents/<tenant>/` into it: only files whose MD5 differs,
    and it deletes blobs with no file behind them. It grants the tenant's
    managed identity `Storage Blob Data Reader` on that one container. The

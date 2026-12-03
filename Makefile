@@ -124,7 +124,7 @@ storage:
 # Institutional memory's cloud side: a private Blob container per memory tenant,
 # its documents from memory-documents/<tenant>/ (only changed files upload; files
 # removed here are deleted there), and Storage Blob Data Reader on the container
-# for the tenant's identity. A no-op without a `memory` block in site.yaml. Run
+# for the tenant's identity. A no-op without an `azure.memory` block in site.yaml. Run
 # it before or after `make demos`; the CronJob it triggers comes from demos.
 memory:
 	@$(call dispatch,memory)

@@ -35,8 +35,8 @@ and the deploy. Nothing is replayed. Contracts and companies are fictional.
    ```
    It deletes the take's project (`contract-triage-<id>`), its dev agent and
    packs, and the agent `contract-triage`. The
-   `contract-triage-dryrun` and `-seed` fallbacks are kept. Verified
-   2026-11-13.
+   `contract-triage-dryrun` and `-seed` fallbacks are kept. Unverified since the
+   reset changed (no per-agent pruning).
 3. Open the three contracts in `contracts/` ready to paste.
 4. Optional, before a take: `verify/` is a test of this demo, not part of it. Run
    `bash demos/build-loop/verify/check.sh` (the seed must miss the indemnity)

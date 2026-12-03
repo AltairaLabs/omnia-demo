@@ -334,7 +334,7 @@ exchange (the account tools) needs Enterprise. Until Setup is done, leave
    credentials Secret `kms-credentials` (key `vault-url`) in each Company's
    namespace. `make poppy` makes the key and grants each tenant's
    identity `Key Vault Crypto User` on it; the chart makes the Secret from
-   `keyVault.name` in your `site.yaml`.
+   `azure.keyVault.name` in your `site.yaml`.
 5. **Rebuild the stub image.** The pinned stub image (`mortgageUnderwriting`
    and `wren` in `profiles/common.yaml`) predates the account routes.
    Without the new image the account tools answer 404.

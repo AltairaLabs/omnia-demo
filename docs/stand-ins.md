@@ -457,7 +457,7 @@ what sits behind and beside it.
   - **An empty container forgets everything.** The connector's list of what
     the source holds is the truth, so an empty one removes every document.
     The seeding script refuses to run from an empty directory.
-  - **No memory block, no memory.** Without `memory` in `site.yaml` there is
+  - **No memory block, no memory.** Without `azure.memory` in `site.yaml` there is
     no container and memory is off for every tenant.
 
 ## Not yet audited

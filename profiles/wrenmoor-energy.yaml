@@ -102,7 +102,7 @@ poppy:
       kmsProvider: azure-keyvault
       keyID: omnia-connections
       secretRef: { name: kms-credentials }
-      # vaultURL, your Key Vault (site.yaml keyVault.name); privacy-api reaches
+      # vaultURL, your Key Vault (site.yaml azure.keyVault.name); privacy-api reaches
       # it keylessly (Omnia #4466).
     # account.audience, the account API's audience (the stub accepts only tokens
     # for it), is set from site.yaml.
