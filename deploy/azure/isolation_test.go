@@ -233,3 +233,35 @@ func TestCatalogueAllowFromIsNarrow(t *testing.T) {
 		}
 	}
 }
+
+// halvern-partners' own isolation stops its egress to other tenants, so the
+// catalogue's namespace may send to exactly the three it proxies, on the
+// site's port and HBONE; each of those admits only the catalogue pod.
+func TestCatalogueEgressToProxiedTenants(t *testing.T) {
+	np := path(workspaceOf(t, mustRenderTenantSite(t, "halvern-partners")), "spec", "networkPolicy")
+	got := map[string]bool{}
+	for _, r := range list(path(np, "allowTo")) {
+		peers := list(path(r, "peers"))
+		if len(peers) != 1 {
+			continue
+		}
+		name, _ := path(peers[0], "namespaceSelector", "matchLabels", "kubernetes.io/metadata.name").(string)
+		if name == "" || name == "istio-system" {
+			continue
+		}
+		ports := list(path(r, "ports"))
+		if len(ports) != 2 || path(ports[0], "port") != 8080 || path(ports[1], "port") != 15008 {
+			t.Errorf("egress to %s must be 8080 and 15008 only: %v", name, r)
+		}
+		got[name] = true
+	}
+	for _, want := range []string{"larkmere-mutual", "wrenmoor-energy", "ellens-assistant"} {
+		if !got[want] {
+			t.Errorf("no egress rule to %s: %v", want, np)
+		}
+	}
+	if len(got) != 3 {
+		t.Errorf("egress to other tenants must be exactly the three proxied: %v", got)
+	}
+}
+
