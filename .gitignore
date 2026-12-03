@@ -41,8 +41,8 @@ deploy/azure/site.yaml
 # The last `make images` dev build (Makefile)
 .images.env
 
-# A test-only site file holding a deployment's real values, for the render
-# comparison in deploy/azure (TestRenderedTenantsUnchanged). Never commit it.
+# A local site file holding a deployment's real values (kept out of git; the
+# committed renders in deploy/azure/testdata/golden use synthetic ones).
 deploy/azure/testdata/site-ours.yaml
 
 # Arena configs with a deploy: profile for one install (promptarena deploy
