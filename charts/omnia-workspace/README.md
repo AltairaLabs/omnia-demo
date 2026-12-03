@@ -1,16 +1,26 @@
 # omnia-workspace
 
-The Azure side of one Omnia workspace, one Helm release per workspace
-(`workspace-<name>`, installed into Omnia's namespace). It renders:
+The cloud side of one Omnia workspace, one Helm release per workspace
+(`workspace-<name>`, installed into Omnia's namespace). `cloud` names the
+cloud; only `azure` is rendered yet, and any other value fails the render. It
+renders:
 
-- the tenant Namespace and an `omnia-workspace` ConfigMap describing it;
+- the tenant Namespace and an `omnia-workspace` ConfigMap describing it: the
+  Providers made (`providers`), the Workspace cloud identity's cloud block
+  (`cloudIdentity`, YAML) and the ServiceAccount annotations and pod labels of
+  the pods that keep their own workload identity (`nativeIdentity`, YAML);
 - three database Secrets (`omnia-postgres`, `omnia-postgres-memory`,
   `omnia-postgres-privacy`, each holding `POSTGRES_CONN`);
 - a pre-install Job that creates the workspace's own three databases
   (`omnia_sessions_<slug>`, `omnia_memory_<slug>`, `omnia_consent_<slug>`);
-- keyless Foundry Providers, and voice Providers when `voice.endpoint` is set;
-- when `nfs.enabled`, the workspace-content PV and PVC and a Job that creates
-  the workspace's subtree of the share.
+- one keyless Provider per model role in `models`, under a fixed name:
+  `main`, `long`, `mini` → `llm-main`, `llm-long`, `llm-mini`; `embedding` →
+  `embedding`; `realtime`, `stt`, `tts` → `voice-realtime`, `voice-stt`,
+  `voice-tts`. On Azure the voice roles use the `azure.voice` account and the
+  rest `azure.foundry`. Without `models.realtime` no voice Provider is made;
+- with `contentVolume.nfs` (`server`, `path`), the workspace-content PV (path
+  `<path>/<name>/<name>`) and PVC, and a Job that creates the workspace's
+  subtree of the share.
 
 It knows nothing about what runs in the workspace.
 
@@ -36,7 +46,7 @@ render):
     helm lint charts/omnia-workspace --set name=larkmere-mutual \
       --set postgres.password.externalSecret.store=azure-kv
     helm template workspace-larkmere-mutual charts/omnia-workspace -n omnia \
-      --set name=larkmere-mutual --set nfs.enabled=false \
+      --set name=larkmere-mutual \
       --set postgres.password.secretRef.name=omnia-db-admin \
       --set postgres.password.secretRef.key=PGPASSWORD
 

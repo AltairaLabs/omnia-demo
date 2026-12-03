@@ -71,7 +71,7 @@ command -v openssl >/dev/null || { echo "openssl is required" >&2; exit 1; }
 kc() { kubectl --context "${CONTEXT}" "$@"; }
 
 # The namespace is made by `make azure-tenant WS=ellens-assistant`,
-# before this script and before `make demos` (profiles/azure/ellens-assistant.yaml).
+# before this script and before `make demos` (profiles/ellens-assistant.yaml).
 # Assigned, not tested inline: set -e stops on a failed assignment, but not on
 # a failed substitution inside [[ ]].
 ns="$(kc get namespace "${NAMESPACE}" --ignore-not-found -o name)"

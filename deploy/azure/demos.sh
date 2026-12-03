@@ -6,7 +6,7 @@
 #   deploy/azure/demos.sh <tenant>
 #
 # Environment (make sets them): CHART (default charts/omnia-demo), PROFILE_DIR
-# (default profiles/azure), IMAGE_ENV (default .images.env; when the file
+# (default profiles), IMAGE_ENV (default .images.env; when the file
 # exists its IMAGE_REGISTRY and IMAGE_TAG replace the chart's image pins).
 # DRY_RUN=1 prints each write instead of running it.
 set -euo pipefail
@@ -25,7 +25,7 @@ source "$here/../lib/lib.sh"
 source "$here/az.sh"
 
 chart="${CHART:-charts/omnia-demo}"
-profile_dir="${PROFILE_DIR:-profiles/azure}"
+profile_dir="${PROFILE_DIR:-profiles}"
 image_env="${IMAGE_ENV:-.images.env}"
 
 # The site's values first: a missing field stops here, before anything is made.
@@ -44,16 +44,18 @@ fi
 echo "==> $tenant"
 bash "$here/tenant.sh" "$tenant"
 
-# The workspace's identity, from the ConfigMap tenant.sh wrote. In a dry run
-# nothing was written, so placeholders stand in.
+# The workspace's identity, from the ConfigMap tenant.sh wrote: the workload
+# identity annotations in its nativeIdentity (YAML). In a dry run nothing was
+# written, so placeholders stand in.
 if [ "${DRY_RUN:-0}" = "1" ]; then
   client_id="<client-id>"
   tenant_id="<tenant-id>"
 else
-  client_id="$("${KUBECTL[@]}" -n "$tenant" get configmap omnia-workspace -o jsonpath='{.data.workloadIdentityClientId}')"
-  tenant_id="$("${KUBECTL[@]}" -n "$tenant" get configmap omnia-workspace -o jsonpath='{.data.workloadIdentityTenantId}')"
+  native="$("${KUBECTL[@]}" -n "$tenant" get configmap omnia-workspace -o jsonpath='{.data.nativeIdentity}')"
+  client_id="$(printf '%s\n' "$native" | yq e '.serviceAccountAnnotations["azure.workload.identity/client-id"] // ""' -)"
+  tenant_id="$(printf '%s\n' "$native" | yq e '.serviceAccountAnnotations["azure.workload.identity/tenant-id"] // ""' -)"
   if [ -z "$client_id" ] || [ -z "$tenant_id" ]; then
-    echo "configmap omnia-workspace in $tenant has no workload identity ids (run make azure-tenant WS=$tenant)" >&2
+    echo "configmap omnia-workspace in $tenant has no workload identity ids in nativeIdentity (run make tenant WS=$tenant)" >&2
     exit 1
   fi
 fi

@@ -388,7 +388,7 @@ make azure-memory</pre>
         </ol>
         <h4>The beats</h4>
         <ol>
-          <li><b>Start.</b> <b>Projects</b>, <b>New project</b>, hosted, name <code>contract-triage</code>. Add the <code>seed/</code> files (config, prompt, one scenario), then <b>Import &gt; Provider…</b> <code>azure-foundry-gpt-4o</code>. <b>Source control</b>: commit and <b>Sync</b>. (The <b>Builder</b> tab can draft the project instead, but its draft is good enough to catch every trap, so there's no flaw to fix: use it only to show drafting.)</li>
+          <li><b>Start.</b> <b>Projects</b>, <b>New project</b>, hosted, name <code>contract-triage</code>. Add the <code>seed/</code> files (config, prompt, one scenario), then <b>Import &gt; Provider…</b> <code>llm-main</code>. <b>Source control</b>: commit and <b>Sync</b>. (The <b>Builder</b> tab can draft the project instead, but its draft is good enough to catch every trap, so there's no flaw to fix: use it only to show drafting.)</li>
           <li><b>Try it.</b> Fix anything it flags with its one-click button. Once it shows the agent, give it access to the model, wait 30 seconds, then <b>New session</b>:
 <pre>make azure-identity WS=halvern-partners</pre>
             Paste <code>brightpost-print.md</code>, <code>fernside-claims.md</code> and <code>quillon-software.md</code>, a <b>New session</b> for each. It misses Brightpost's clause 6: Larkmere indemnifies the supplier without limit.</li>
@@ -417,7 +417,7 @@ make azure-memory</pre>
       </tr>
       <tr class="howto"><td colspan="4"><details><summary>How to run it</summary><div class="run">
         <h4>Before the take</h4>
-        <p>The budget is daily, so this runs once a day. To run it again the same day, raise <code>dailyBudget</code> in <code>profiles/azure/halvern-research.yaml</code> and run <code>make demos TENANTS=halvern-research</code>. It takes about four to six minutes, so start it before you talk.</p>
+        <p>The budget is daily, so this runs once a day. To run it again the same day, raise <code>dailyBudget</code> in <code>profiles/halvern-research.yaml</code> and run <code>make demos TENANTS=halvern-research</code>. It takes about four to six minutes, so start it before you talk.</p>
         <h4>The beats</h4>
         <ol>
           <li>The budget: $0.005 a day, set to <code>block</code>. It shows on the workspace in <b>Topology</b>, not on Costs; or show the Workspace itself:

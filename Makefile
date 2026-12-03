@@ -30,7 +30,7 @@
 SHELL := bash
 
 # ellens-assistant is not a company: it is the person's side of the Poppy demo
-# (profiles/azure/ellens-assistant.yaml). Its first install needs, in order:
+# (profiles/ellens-assistant.yaml). Its first install needs, in order:
 # `make tenant WS=ellens-assistant` (the namespace),
 # `CONTEXT=$(KUBE_CONTEXT) hack/personal-agent-keys.sh` (its keys) and
 # `make images` (no personal-agent image is pinned yet); without the keys or
@@ -42,7 +42,7 @@ SITE             ?= deploy/site.yaml
 export SITE
 CHART            ?= charts/omnia-demo
 BUILDER_TENANT   ?= halvern-partners
-BUILDER_PROVIDER ?= azure-foundry-gpt-5-4-mini
+BUILDER_PROVIDER ?= llm-mini
 
 # Where deploy/azure/site.yaml was before the site file moved up a level.
 OLD_SITE ?= deploy/azure/site.yaml
@@ -64,8 +64,8 @@ ifeq ($(KUBE_CONTEXT),)
 $(error kubeContext not found in $(SITE): copy deploy/<cloud>/site.example.yaml to deploy/site.yaml and fill it in)
 endif
 KUBECTL := kubectl --context $(KUBE_CONTEXT)
-# Profiles are still per cloud until they move to profiles/.
-PROFILE_DIR := profiles/azure
+# The tenant profiles: the same on every cloud (they name model roles, not models).
+PROFILE_DIR := profiles
 
 # dispatch,<step>: the shell to run deploy/$(CLOUD)/<step>.sh, which first
 # fails clearly when the site's cloud has no such script.

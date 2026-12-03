@@ -11,7 +11,7 @@ workspace:
 mortgageUnderwriting:
   enabled: true
   # A full triage note needs ~3.4k output tokens and a long first token.
-  providerRef: azure-foundry-gpt-4o-long
+  providerRef: llm-long
 
 claimsTriage:
   enabled: true
@@ -38,9 +38,9 @@ piiChat:
   # The eval-gated canary: `make canary VERSION=2.0` (promotes) or 2.1 (rolls back).
   canary:
     enabled: true
-    # The judge on its own Foundry deployment (omnia-workspace makes it in
-    # every workspace), off the agent's gpt-4o quota.
-    judgeProviderRef: azure-foundry-gpt-5-4-mini
+    # The judge on the mini model (omnia-workspace makes it in every
+    # workspace), off the main model's quota.
+    judgeProviderRef: llm-mini
   # The scope guardrail on Jev is off here. site-values.sh turns it on when
   # site.yaml has a `guardrail` block (the install's ClusterSecretStore and the
   # key of the AI gateway account's API key in it); without one the chart strips
@@ -59,7 +59,7 @@ dreaming:
     name: larkmere-dreaming
 
 # The card line: "Call the card line" in the portal's assistant, a realtime
-# voice agent on the tenant's azure-foundry-gpt-realtime, held to the chat's
+# voice agent on the tenant's voice-realtime, held to the chat's
 # tools, ToolPolicy, privacy policy and edge. It speaks the AI disclosure
 # first, then acts on the signed-in member's card. Relies on Omnia main 9f0b955
 # or later (PromptKit #2690: a realtime tool call carries the member; Omnia

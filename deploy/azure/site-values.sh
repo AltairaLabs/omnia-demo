@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # One tenant's Helm values that come from site.yaml: the values the profiles in
-# profiles/azure/ leave out because they belong to your install (your DNS zone,
+# profiles/ leave out because they belong to your install (your DNS zone,
 # Entra groups, Key Vault, sign-in provider, gateway). Writes YAML to stdout, to
 # be layered after the profile:
 #
-#   helm upgrade --install <t> charts/omnia-demo -f profiles/azure/common.yaml \
-#     -f profiles/azure/<t>.yaml -f <(deploy/azure/site-values.sh <t>)
+#   helm upgrade --install <t> charts/omnia-demo -f profiles/common.yaml \
+#     -f profiles/<t>.yaml -f <(deploy/azure/site-values.sh <t>)
 #
 #   deploy/azure/site-values.sh <tenant>
 #
@@ -13,8 +13,10 @@
 # the Halvern catalogue also get the hosts built from dns.zone and the rest of
 # what only they use. Larkmere also gets the scope guardrail when site.yaml has a
 # `guardrail` block, and each Poppy Company the name of its upstream sign-in
-# client Secret when site.yaml gives one. A required field that is missing stops
-# the script before it prints anything.
+# client Secret when site.yaml gives one. Every model role the profile's
+# Providers need must be in site.yaml's `models`; a tenant whose profile has the
+# card line on gets it turned off when there is no `models.realtime`. A required
+# field that is missing stops the script before it prints anything.
 #
 # Assumes Azure's public cloud: the Key Vault URL is https://<name>.vault.azure.net/.
 set -euo pipefail
@@ -69,6 +71,41 @@ case "$tenant" in
     ;;
 esac
 
+# Model roles. omnia-workspace makes one Provider per role in the site's
+# `models` (llm-main, llm-long, llm-mini, embedding, voice-realtime, voice-stt,
+# voice-tts), so every one the tenant's profile names needs its role there.
+profile_dir="${PROFILE_DIR:-$here/../../profiles}"
+profile_files=()
+for p in "$profile_dir/common.yaml" "$profile_dir/$tenant.yaml"; do
+  if [ -f "$p" ]; then profile_files+=("$p"); fi
+done
+refs=""
+if [ "${#profile_files[@]}" -gt 0 ]; then
+  refs="$(yq ea '.. | select(tag == "!!str")' "${profile_files[@]}" | sort -u)"
+fi
+while IFS= read -r ref; do
+  case "$ref" in
+    llm-main | llm-long | llm-mini) role="${ref#llm-}" ;;
+    embedding) role=embedding ;;
+    voice-realtime | voice-stt | voice-tts) role="${ref#voice-}" ;;
+    *) continue ;;
+  esac
+  if ! site_has "models.$role.model"; then
+    echo "site.yaml: models.$role is required (the $tenant profile uses $ref)" >&2
+    exit 1
+  fi
+done <<<"$refs"
+
+# The card line is a realtime voice agent. Without models.realtime the workspace
+# has no voice Providers, so a profile's card line is turned off, not left
+# pointing at a Provider that is not there.
+card_off=0
+if [ "${#profile_files[@]}" -gt 0 ] &&
+  [ "$(yq ea '. as $p ireduce ({}; . * $p) | .cardLine.enabled == true' "${profile_files[@]}")" = "true" ] &&
+  ! site_has models.realtime; then
+  card_off=1
+fi
+
 # The scope guardrail's gateway key, from the install's secret store. Without a
 # `guardrail` block the profile leaves it off, and the chart strips the validator.
 guard_store="" guard_key=""
@@ -78,6 +115,11 @@ if [ "$tenant" = larkmere-mutual ] && site_has guardrail; then
 fi
 
 yq e -n '.workspace.roleBindings = [{"groups": load(strenv(SITE)).ownerGroups, "role": "owner"}]'
+
+if [ "$card_off" = 1 ]; then
+  echo "card line: off for $tenant (site.yaml has no models.realtime)" >&2
+  yq e -n '.cardLine.enabled = false'
+fi
 
 if [ -n "$guard_store" ]; then
   STORE="$guard_store" KEY="$guard_key" \
@@ -89,7 +131,6 @@ fi
 # without a site `azure.memory` block it is turned off instead, and the chart renders
 # no ingest CronJob. The block's fields are resolved here, at the top level,
 # for the reason given above.
-profile_dir="${PROFILE_DIR:-$here/../../profiles/azure}"
 if [ -f "$profile_dir/$tenant.yaml" ] && [ "$(yq e '.memory.enabled' "$profile_dir/$tenant.yaml")" = "true" ]; then
   if site_has azure.memory; then
     account="$(site_req azure.memory.storageAccount)"

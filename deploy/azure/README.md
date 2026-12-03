@@ -18,13 +18,13 @@ Your install, ready before the first command:
 | --- | --- | --- |
 | Omnia on AKS, with the OIDC issuer and workload identity on | each agent runs as the tenant's managed identity, federated to its ServiceAccount | `aks.*`, `omnia.*` |
 | A Postgres Flexible Server | each tenant gets sessions, memory and consent databases | `postgres.*` |
-| An Azure AI Foundry account (and optionally a speech account) | the tenant identity is granted `Cognitive Services OpenAI User` on it | `foundry.*`, `voice.*` |
+| An Azure AI Foundry account (and optionally a speech account) | the tenant identity is granted `Cognitive Services OpenAI User` on it; each role in `models` (deployment names) becomes a Provider | `foundry.*`, `voice.*`, `models` |
 | An Azure DNS zone | A records for the Poppy hosts (`larkmere.<zone>`, `auth.larkmere.<zone>`, `assistant.<zone>`, ...) | `dns.*`, `dashboardHost` |
 | A Gateway and a TLS source (cert-manager or another) | the hosts above are served from it; its certificate must cover them | `gateway.*` |
 | A Key Vault | the key `omnia-connections`, which Poppy account tools seal tokens with | `keyVault.*` |
 | External Secrets, if the Postgres password lives in a vault | otherwise a plain Secret holds it. With External Secrets, the databases Job still reads a Secret `omnia-db-admin` (key `PGPASSWORD`) in the Omnia namespace, which you create (see below) | `postgres.adminPassword` |
 | A ClusterSecretStore holding an AI gateway key (optional) | the scope guardrail on Larkmere's member assistant. Without it the guardrail is off | `guardrail.*` |
-| NFS storage account (optional) | a shared content volume per tenant | `nfs.*` |
+| NFS storage account (optional) | a shared content volume per tenant | `contentVolume.nfs.*` |
 | A resource group for a Blob storage account (optional) | `make azure-storage` creates the account in it (or uses one you already have): one private container per tenant, `<tenant>-documents`, holding the company's documents for institutional memory. Without a `memory` block, memory is off for every tenant | `memory.*` |
 | An ACR (optional, you bring it) | `make images` builds the demo images into it | `images.*` |
 

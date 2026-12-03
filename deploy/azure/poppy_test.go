@@ -17,7 +17,7 @@ const (
 const poppyScript = `export SITE="$PWD/testdata/${SITEFILE}"; export PROFILES_DIR="$PWD/testdata/profiles"; bash ./poppy.sh
 `
 
-// poppyRealScript runs it against the repo's own profiles/azure.
+// poppyRealScript runs it against the repo's own profiles.
 const poppyRealScript = `export SITE="$PWD/testdata/${SITEFILE}"; bash ./poppy.sh
 `
 

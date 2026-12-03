@@ -13,25 +13,10 @@ azure:
     endpoint: https://foundry.example.com
     accountId: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ai/providers/Microsoft.CognitiveServices/accounts/foundry
     region: swedencentral
-    providers:
-      - name: gpt
-        role: llm
-        model: gpt-4o
-        default: true
   voice:
     endpoint: https://voice.example.com
     accountId: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ai/providers/Microsoft.CognitiveServices/accounts/voice
     region: swedencentral
-    providers:
-      - name: voice
-        role: tts
-        model: neural
-  nfs:
-    storageAccount: stdemo
-    shareName: content
-    storageClass: azurefile-nfs
-    size: 10Gi
-    rootClaim: content-root
   dns:
     subscription: 00000000-0000-0000-0000-000000000000
     resourceGroup: rg-dns
@@ -42,6 +27,21 @@ azure:
   memory:
     storageAccount: stdocs
     resourceGroup: rg-docs
+models:
+  main: { model: gpt-4o }
+  long: { model: gpt-4o }
+  mini: { model: gpt-5.4-mini }
+  embedding: { model: text-embedding-3-small }
+  realtime: { model: gpt-realtime }
+  stt: { model: whisper }
+  tts: { model: gpt-4o-mini-tts }
+contentVolume:
+  nfs:
+    server: stdemo.file.core.windows.net
+    path: /stdemo/content
+    storageClass: azurefile-nfs
+    size: 10Gi
+    rootClaim: content-root
 postgres:
   host: pg.example.com
   adminLogin: pgadmin

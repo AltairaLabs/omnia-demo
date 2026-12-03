@@ -5,21 +5,24 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/AltairaLabs/omnia-demo/deploy/scripttest"
 )
 
 const workspaceChart = "../../charts/omnia-workspace"
 
 // baseSets is the smallest values set that renders the chart in
-// externalSecret mode, with optional blocks (voice, nfs) off.
+// externalSecret mode with one model role, and the optional blocks (voice,
+// content volume) off.
 func baseSets(extra ...string) []string {
 	s := []string{
 		"name=larkmere-mutual",
 		"postgres.host=pg.example.com",
 		"postgres.adminLogin=pgadmin",
 		"postgres.password.externalSecret.store=azure-kv",
-		"foundry.endpoint=https://foundry.example.com",
-		"foundry.region=eastus2",
-		"nfs.enabled=false",
+		"azure.foundry.endpoint=https://foundry.example.com",
+		"azure.foundry.region=eastus2",
+		"models.main.model=gpt-4o",
 	}
 	return append(s, extra...)
 }
@@ -111,7 +114,7 @@ func TestWorkspaceChartPasswordModes(t *testing.T) {
 	ref := mustTemplate(t,
 		"name=larkmere-mutual", "postgres.host=pg.example.com", "postgres.adminLogin=pgadmin",
 		"postgres.password.secretRef.name=omnia-db-admin", "postgres.password.secretRef.key=PGPASSWORD",
-		"foundry.endpoint=https://foundry.example.com", "foundry.region=eastus2", "nfs.enabled=false")
+		"azure.foundry.endpoint=https://foundry.example.com", "azure.foundry.region=eastus2", "models.main.model=gpt-4o")
 	if n := countKind(ref, "ExternalSecret"); n != 0 {
 		t.Errorf("secretRef mode: want no ExternalSecret, got %d", n)
 	}
@@ -156,7 +159,7 @@ func TestWorkspaceChartPasswordModes(t *testing.T) {
 	if db := d["Job/workspace-larkmere-mutual-db"]; !strings.Contains(db, `name: omnia-db-admin, key: PGPASSWORD`) {
 		t.Errorf("db Job should use secretRef:\n%s", db)
 	}
-	other := mustTemplate(t, "name=larkmere-mutual", "postgres.host=h", "postgres.adminLogin=a", "nfs.enabled=false",
+	other := mustTemplate(t, "name=larkmere-mutual", "postgres.host=h", "postgres.adminLogin=a",
 		"postgres.password.secretRef.name=pg-pass", "postgres.password.secretRef.key=pw.v1")
 	if db := docs(other)["Job/workspace-larkmere-mutual-db"]; !strings.Contains(db, `name: pg-pass, key: pw.v1`) || strings.Contains(db, "omnia-db-admin") {
 		t.Errorf("db Job must follow secretRef name/key:\n%s", db)
@@ -165,7 +168,7 @@ func TestWorkspaceChartPasswordModes(t *testing.T) {
 		t.Errorf("externalSecret mode keeps dbBootstrap.adminSecret:\n%s", db)
 	}
 	for _, bad := range []string{"a b", "x;rm", "k'y", "a/b"} {
-		out, err := helmTemplate(t, "name=larkmere-mutual", "postgres.host=h", "postgres.adminLogin=a", "nfs.enabled=false",
+		out, err := helmTemplate(t, "name=larkmere-mutual", "postgres.host=h", "postgres.adminLogin=a",
 			"postgres.password.secretRef.name=n", "postgres.password.secretRef.key="+strings.ReplaceAll(bad, ";", "\\;"))
 		if err == nil || !strings.Contains(out, "must be a Kubernetes Secret key") {
 			t.Errorf("key %q should fail: %v\n%s", bad, err, out)
@@ -176,7 +179,7 @@ func TestWorkspaceChartPasswordModes(t *testing.T) {
 	if err == nil || !strings.Contains(both, "exactly one") {
 		t.Errorf("both forms should fail with 'exactly one': %v\n%s", err, both)
 	}
-	none, err := helmTemplate(t, "name=larkmere-mutual", "postgres.host=h", "postgres.adminLogin=a", "nfs.enabled=false")
+	none, err := helmTemplate(t, "name=larkmere-mutual", "postgres.host=h", "postgres.adminLogin=a")
 	if err == nil || !strings.Contains(none, "exactly one") {
 		t.Errorf("neither form should fail with 'exactly one': %v\n%s", err, none)
 	}
@@ -184,35 +187,192 @@ func TestWorkspaceChartPasswordModes(t *testing.T) {
 
 func TestWorkspaceChartOptional(t *testing.T) {
 	base := mustTemplate(t, baseSets()...)
-	if strings.Contains(base, "azure-foundry-gpt-realtime") {
-		t.Error("voice Providers rendered without voice.endpoint")
-	}
-	if !strings.Contains(base, "azure-foundry-gpt-4o") {
-		t.Error("foundry Providers missing")
-	}
 	for _, k := range []string{"PersistentVolume", "PersistentVolumeClaim"} {
 		if countKind(base, k) != 0 {
-			t.Errorf("nfs.enabled=false still renders %s", k)
+			t.Errorf("no contentVolume still renders %s", k)
 		}
 	}
 	if _, ok := docs(base)["Job/workspace-larkmere-mutual-subtree"]; ok {
-		t.Error("nfs.enabled=false still renders the subtree Job")
+		t.Error("no contentVolume still renders the subtree Job")
+	}
+	if strings.Contains(docs(base)["ConfigMap/omnia-workspace"], "storageClass") {
+		t.Error("no contentVolume, no storageClass in the ConfigMap")
 	}
 
-	voice := mustTemplate(t, baseSets("voice.endpoint=https://voice.example.com", "voice.region=swedencentral")...)
-	if !strings.Contains(voice, "azure-foundry-gpt-realtime") {
-		t.Error("voice.endpoint set but voice Providers missing")
-	}
-
-	nfs := mustTemplate(t, baseSets("nfs.enabled=true", "nfs.storageAccount=acct")...)
+	nfs := mustTemplate(t, baseSets("contentVolume.nfs.server=acct.file.core.windows.net", "contentVolume.nfs.path=/acct/content")...)
 	d := docs(nfs)
 	for _, want := range []string{"PersistentVolume/workspace-larkmere-mutual-content-nfs", "PersistentVolumeClaim/workspace-larkmere-mutual-content", "Job/workspace-larkmere-mutual-subtree"} {
 		if _, ok := d[want]; !ok {
-			t.Errorf("nfs enabled: missing %s", want)
+			t.Errorf("contentVolume.nfs: missing %s", want)
+		}
+	}
+	pv := d["PersistentVolume/workspace-larkmere-mutual-content-nfs"]
+	for _, want := range []string{`server: "acct.file.core.windows.net"`, `path: "/acct/content/larkmere-mutual/larkmere-mutual"`,
+		"storageClassName: omnia-nfs-static", "storage: 100Gi"} {
+		if !strings.Contains(pv, want) {
+			t.Errorf("PV lacks %q:\n%s", want, pv)
 		}
 	}
 	if !strings.Contains(d["Job/workspace-larkmere-mutual-subtree"], "chown 65532:65532") {
 		t.Error("subtree Job must chown to 65532")
+	}
+	if !strings.Contains(d["Job/workspace-larkmere-mutual-subtree"], "claimName: omnia-workspace-content-nfs") {
+		t.Error("subtree Job uses the default root claim")
+	}
+	noRoot := mustTemplate(t, baseSets("contentVolume.nfs.server=s", "contentVolume.nfs.path=/p", "contentVolume.nfs.rootClaim=")...)
+	if _, ok := docs(noRoot)["Job/workspace-larkmere-mutual-subtree"]; ok {
+		t.Error(`rootClaim "" still renders the subtree Job`)
+	}
+}
+
+// The four text and embedding roles, as Providers on the Foundry account.
+func textRoles(extra ...string) []string {
+	return baseSets(append([]string{
+		"models.long.model=gpt-4o",
+		"models.mini.model=gpt-5.4-mini",
+		"models.embedding.model=text-embedding-3-small",
+	}, extra...)...)
+}
+
+// voiceRoles adds the voice account and the three voice roles.
+func voiceRoles(extra ...string) []string {
+	return textRoles(append([]string{
+		"azure.voice.endpoint=https://voice.example.com",
+		"azure.voice.region=swedencentral",
+		"models.realtime.model=gpt-realtime",
+		"models.stt.model=whisper",
+		"models.tts.model=gpt-4o-mini-tts",
+	}, extra...)...)
+}
+
+func TestWorkspaceChartProvidersFromRoles(t *testing.T) {
+	d := docs(mustTemplate(t, textRoles()...))
+	for name, model := range map[string]string{"llm-main": "gpt-4o", "llm-long": "gpt-4o", "llm-mini": "gpt-5.4-mini", "embedding": "text-embedding-3-small"} {
+		p, ok := d["Provider/"+name]
+		if !ok {
+			t.Errorf("Provider %s missing; have %v", name, keys(d))
+			continue
+		}
+		for _, want := range []string{"model: " + model, "type: azure", `endpoint: "https://foundry.example.com"`, `region: "eastus2"`, "type: workloadIdentity"} {
+			if !strings.Contains(p, want) {
+				t.Errorf("Provider %s lacks %q:\n%s", name, want, p)
+			}
+		}
+	}
+	if long := d["Provider/llm-long"]; !strings.Contains(long, "maxTokens: 16384") || !strings.Contains(long, "streamIdleTimeout: 120s") {
+		t.Errorf("llm-long lacks its defaults:\n%s", long)
+	}
+	if main := d["Provider/llm-main"]; strings.Contains(main, "maxTokens") || !strings.Contains(main, "role: llm") ||
+		!strings.Contains(main, "capabilities: [text, streaming, tools, json, vision]") {
+		t.Errorf("llm-main wrong:\n%s", main)
+	}
+	if e := d["Provider/embedding"]; !strings.Contains(e, "role: embedding") || strings.Contains(e, "capabilities") {
+		t.Errorf("embedding wrong:\n%s", e)
+	}
+	if n := countKind(mustTemplate(t, textRoles()...), "Provider"); n != 4 {
+		t.Errorf("want 4 Providers, got %d", n)
+	}
+	cm := d["ConfigMap/omnia-workspace"]
+	if !strings.Contains(cm, `providers: "llm-main,llm-long,llm-mini,embedding"`) {
+		t.Errorf("ConfigMap providers wrong:\n%s", cm)
+	}
+	// A site's defaults are laid over the role's own.
+	tuned := docs(mustTemplate(t, textRoles("models.long.defaults.maxTokens=8192")...))["Provider/llm-long"]
+	if !strings.Contains(tuned, "maxTokens: 8192") || !strings.Contains(tuned, "streamIdleTimeout: 120s") {
+		t.Errorf("site defaults not laid over the role's:\n%s", tuned)
+	}
+	// A role that is not one fails the render, naming it.
+	out, err := helmTemplate(t, baseSets("models.large.model=x")...)
+	if err == nil || !strings.Contains(out, "models.large is not a model role") {
+		t.Errorf("unknown role should fail naming it: %v\n%s", err, out)
+	}
+}
+
+func TestWorkspaceChartVoiceRolesUseVoiceAccount(t *testing.T) {
+	d := docs(mustTemplate(t, voiceRoles()...))
+	for name, want := range map[string][]string{
+		"voice-realtime": {"role: llm", "model: gpt-realtime", "capabilities: [text, streaming, tools, audio, duplex]"},
+		"voice-stt":      {"role: stt", "model: whisper"},
+		"voice-tts":      {"role: tts", "model: gpt-4o-mini-tts"},
+	} {
+		p, ok := d["Provider/"+name]
+		if !ok {
+			t.Errorf("Provider %s missing; have %v", name, keys(d))
+			continue
+		}
+		for _, w := range append(want, `endpoint: "https://voice.example.com"`, `region: "swedencentral"`, "type: azure") {
+			if !strings.Contains(p, w) {
+				t.Errorf("Provider %s lacks %q:\n%s", name, w, p)
+			}
+		}
+	}
+	// Without a realtime model there is no voice: stt and tts are not made.
+	noRT := mustTemplate(t, textRoles("azure.voice.endpoint=https://voice.example.com", "azure.voice.region=swedencentral",
+		"models.stt.model=whisper", "models.tts.model=gpt-4o-mini-tts")...)
+	if strings.Contains(noRT, "voice-") {
+		t.Errorf("voice Providers rendered without models.realtime:\n%s", noRT)
+	}
+	// A voice role needs the voice account.
+	out, err := helmTemplate(t, textRoles("models.realtime.model=gpt-realtime")...)
+	if err == nil || !strings.Contains(out, "azure.voice.endpoint is required for models.realtime") {
+		t.Errorf("realtime without a voice account should fail naming it: %v\n%s", err, out)
+	}
+}
+
+func TestWorkspaceChartRejectsOtherCloud(t *testing.T) {
+	out, err := helmTemplate(t, baseSets("cloud=aws")...)
+	if err == nil || !strings.Contains(out, "cloud aws is not supported by this chart yet") {
+		t.Errorf("cloud aws should fail: %v\n%s", err, out)
+	}
+}
+
+// The ConfigMap carries the Workspace cloud identity's azure block, and the
+// native identity of the pods that keep their own.
+func TestWorkspaceChartConfigMapIdentity(t *testing.T) {
+	cm := docs(mustTemplate(t, baseSets("identity.clientId=cid-1", "identity.tenantId=tenant-1")...))["ConfigMap/omnia-workspace"]
+	for _, want := range []string{
+		"cloudIdentity: |\n    azure:\n      clientID: cid-1\n      tenantID: tenant-1\n",
+		"nativeIdentity: |\n    podLabels:\n      azure.workload.identity/use: \"true\"\n    serviceAccountAnnotations:\n" +
+			"      azure.workload.identity/client-id: cid-1\n      azure.workload.identity/tenant-id: tenant-1\n",
+	} {
+		if !strings.Contains(cm, want) {
+			t.Errorf("ConfigMap lacks %q:\n%s", want, cm)
+		}
+	}
+	if strings.Contains(cm, "workloadIdentity") {
+		t.Errorf("the old keys are gone:\n%s", cm)
+	}
+}
+
+// A role the tenant's profile refers to (Larkmere's mortgage agent runs on
+// llm-long) and the site lacks stops the demo chart's render, naming the role.
+func TestWorkspaceChartMissingRoleNamed(t *testing.T) {
+	_, out, err := scripttest.Run(t, `d="$(mktemp -d)"; yq e 'del(.models.long)' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
+export SITE="$d/site.yaml"
+bash ./site-values.sh larkmere-mutual > "$d/overlay.yaml"
+helm template larkmere-mutual ../../charts/omnia-demo -f ../../`+profileDir+`/common.yaml -f ../../`+profileDir+`/larkmere-mutual.yaml -f "$d/overlay.yaml" --set namespace=larkmere-mutual >/dev/null`, nil, nil)
+	if err == nil || !strings.Contains(out, "models.long") {
+		t.Errorf("want a failure naming models.long, got %v %q", err, out)
+	}
+	// With every role, the same pipeline renders.
+	if _, out, err := scripttest.Run(t, `d="$(mktemp -d)"; export SITE="$PWD/testdata/site-full.yaml"
+bash ./site-values.sh larkmere-mutual > "$d/overlay.yaml"
+helm template larkmere-mutual ../../charts/omnia-demo -f ../../`+profileDir+`/common.yaml -f ../../`+profileDir+`/larkmere-mutual.yaml -f "$d/overlay.yaml" --set namespace=larkmere-mutual >/dev/null`, nil, nil); err != nil {
+		t.Errorf("full site should render: %v %q", err, out)
+	}
+}
+
+// A site with no realtime model has no voice Providers, so Larkmere's card line
+// (a realtime voice agent) is turned off rather than left pointing at none.
+func TestSiteValuesNoVoiceTurnsCardLineOff(t *testing.T) {
+	_, out, err := scripttest.Run(t, `d="$(mktemp -d)"; yq e 'del(.models.realtime)' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
+export SITE="$d/site.yaml"; bash ./site-values.sh larkmere-mutual 2>/dev/null | yq e '.cardLine.enabled' -`, nil, nil)
+	if err != nil || strings.TrimSpace(out) != "false" {
+		t.Errorf("no models.realtime: want cardLine.enabled false, got %v %q", err, out)
+	}
+	ov, err := siteValues(t, "testdata/site-full.yaml", "larkmere-mutual")
+	if err != nil || strings.Contains(ov, "cardLine") {
+		t.Errorf("with models.realtime the profile's cardLine stands: %v\n%s", err, ov)
 	}
 }
 

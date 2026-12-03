@@ -159,11 +159,15 @@ func TestTenantPassesSiteValuesToChart(t *testing.T) {
 		"endpoint: https://foundry.example.com",
 		"region: swedencentral",
 		"endpoint: https://voice.example.com",
-		"storageAccount: stdemo",
-		"enabled: true",
+		"cloud: azure",
+		"server: stdemo.file.core.windows.net",
+		"path: /stdemo/content",
+		"rootClaim: content-root",
 		"clientId: cid-1",
 		"tenantId: tenant-1",
+		"main:",
 		"model: gpt-4o",
+		"realtime:",
 	} {
 		if !strings.Contains(r.Out, want) {
 			t.Errorf("values lack %q:\n%s", want, r.Out)
@@ -264,7 +268,7 @@ export SITE="$d/site.yaml"; bash ./tenant.sh larkmere-mutual`, nil, tenantNewFix
 func TestTenantValuesWithSiteNotExported(t *testing.T) {
 	// SITE unset takes lib.sh's default: deploy/site.yaml beside deploy/lib,
 	// whatever the current directory is (a copy of the scripts is run from
-	// another directory); providers are loaded from it with yq.
+	// another directory); models are loaded from it with yq.
 	r := scripttest.RunFull(t, `orig="$PWD"; d="$(mktemp -d)"; mkdir -p "$d/deploy/azure" "$d/deploy/lib"
 cp ../lib/lib.sh "$d/deploy/lib/"
 cp az.sh tenant.sh "$d/deploy/azure/"
@@ -273,7 +277,20 @@ cd "$(mktemp -d)"; bash "$d/deploy/azure/tenant.sh" --values larkmere-mutual cid
 	if r.Err != nil {
 		t.Fatal(r.Err, r.Out)
 	}
-	if !strings.Contains(r.Out, "model: gpt-4o") || !strings.Contains(r.Out, "role: llm") {
-		t.Errorf("providers missing:\n%s", r.Out)
+	if !strings.Contains(r.Out, "model: gpt-4o") || !strings.Contains(r.Out, "main:") {
+		t.Errorf("models missing:\n%s", r.Out)
+	}
+}
+
+// Without the optional blocks there is no content volume and no voice account.
+func TestTenantValuesMinimal(t *testing.T) {
+	r := scripttest.RunFull(t, `export SITE="$PWD/testdata/site-tenant-min.yaml"; bash ./tenant.sh --values larkmere-mutual cid-1 tenant-1`, nil, nil)
+	if r.Err != nil {
+		t.Fatal(r.Err, r.Out)
+	}
+	for _, bad := range []string{"contentVolume", "voice", "nfs"} {
+		if strings.Contains(r.Out, bad) {
+			t.Errorf("values carry %q:\n%s", bad, r.Out)
+		}
 	}
 }

@@ -49,7 +49,7 @@ and the deploy. Nothing is replayed. Contracts and companies are fictional.
 - **New project, Generate with AI** is the builder. It asks three questions
   (what the agent does, which scenarios, tone), writes a brief, and **Build**
   writes and validates the kit in about 30 seconds. It bound the deploy to
-  `azure-foundry-gpt-4o` but gave the kit a **mock** provider for runs: a run
+  `llm-main` but gave the kit a **mock** provider for runs: a run
   tests the prompt only after **Import > Provider...** of a Foundry Provider
   (or ask the builder to run on the real provider).
 - **Every new agent needs a federated credential before it can call
@@ -104,8 +104,8 @@ and **Sync**.
 
 **Fallback (the builder is slow or unusable):** create the project and add
 the files in `seed/` instead (`config.arena.yaml`, the prompt and one
-scenario), then Import > Provider... `azure-foundry-gpt-4o` (it writes
-`providers/halvern-partners-azure-foundry-gpt-4o.provider.yaml`, the file the
+scenario), then Import > Provider... `llm-main` (it writes
+`providers/halvern-partners-llm-main.provider.yaml`, the file the
 seed's config names). Commit and **Sync**.
 
 ### 2. Try it

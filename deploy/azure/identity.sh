@@ -44,7 +44,7 @@ stale="$(azm identity federated-credential list -g "$rg" --identity-name "$mi" \
 # Memory is a profile choice: only a tenant whose profile turns it on has the
 # memory-ingest ServiceAccount, so only it gets a credential for it (an identity
 # holds at most 20). common.yaml's default is off.
-profile_dir="${PROFILE_DIR:-$here/../../profiles/azure}"
+profile_dir="${PROFILE_DIR:-$here/../../profiles}"
 memory_on=0
 if [ -f "$profile_dir/$tenant.yaml" ] && [ "$(yq e '.memory.enabled == true' "$profile_dir/$tenant.yaml")" = "true" ]; then
   memory_on=1

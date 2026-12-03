@@ -211,7 +211,7 @@ spec:
 # spending real money to show that would be burning it: the mock answers with
 # a fixed response and reports a cost at PromptKit's built-in mock rate ($0.01
 # per 1,000 tokens), so the workspace's cap is set to fractions of a cent
-# (profiles/azure/halvern-research.yaml). A `pricing` block here would be
+# (profiles/halvern-research.yaml). A `pricing` block here would be
 # ignored: beta.23 doesn't apply a Provider's pricing to the mock.
 apiVersion: omnia.altairalabs.ai/v1alpha1
 kind: Provider
@@ -296,7 +296,7 @@ spec:
           labels:
             azure.workload.identity/use: "true"
         providerRef:
-          name: azure-foundry-embedding
+          name: embedding
       mode: managed
       name: default
       session:

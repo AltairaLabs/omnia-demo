@@ -30,32 +30,9 @@ azure:
     accountId: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ai/providers/Microsoft.CognitiveServices/accounts/example-foundry
     # Region of the account.
     region: swedencentral
-    # Providers to create in every tenant. Optional: leave it out and the
-    # chart's own list is used (the four below). A list given here REPLACES the
-    # chart's, and the demo profiles and `make builder` refer to these names
-    # (azure-foundry-gpt-4o, azure-foundry-gpt-4o-long, azure-foundry-gpt-5-4-mini,
-    # azure-foundry-embedding), so a list must keep all four. Set one only to
-    # change a model or a deployment; `model` is the deployment name in your
-    # Foundry account.
-    providers:
-      - name: azure-foundry-gpt-4o
-        model: gpt-4o
-        role: llm
-      # Long structured answers.
-      - name: azure-foundry-gpt-4o-long
-        model: gpt-4o
-        role: llm
-        defaults:
-          maxTokens: 16384
-          streamIdleTimeout: "120s"
-      - name: azure-foundry-gpt-5-4-mini
-        model: gpt-5.4-mini
-        role: llm
-      - name: azure-foundry-embedding
-        model: text-embedding-3-small
-        role: embedding
 
-  # Optional: remove the whole block when the demos need no voice.
+  # The account the voice roles (models.realtime, stt, tts) are served from.
+  # Optional: remove it, and models.realtime, when the demos need no voice.
   voice:
     # Speech endpoint.
     endpoint: https://example-voice.cognitiveservices.azure.com
@@ -63,34 +40,6 @@ azure:
     accountId: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ai/providers/Microsoft.CognitiveServices/accounts/example-voice
     # Region of the account.
     region: swedencentral
-    # Voice Providers to create in every tenant. Optional: leave it out and the
-    # chart's own list is used. A list given here REPLACES the chart's, and the
-    # card line refers to azure-foundry-gpt-realtime and azure-foundry-tts; keep
-    # all three names.
-    providers:
-      - name: azure-foundry-gpt-realtime
-        model: gpt-realtime
-        role: llm
-        capabilities: [text, streaming, tools, audio, duplex]
-      - name: azure-foundry-transcribe
-        model: whisper
-        role: stt
-      - name: azure-foundry-tts
-        model: gpt-4o-mini-tts
-        role: tts
-
-  # Optional: remove the whole block when tenants need no shared content volume.
-  nfs:
-    # Storage account holding the NFS share.
-    storageAccount: stexample
-    # Name of the NFS share.
-    shareName: content
-    # StorageClass the PV uses.
-    storageClass: azurefile-nfs
-    # Size requested for the volume.
-    size: 10Gi
-    # Name of the root claim each tenant mounts.
-    rootClaim: content-root
 
   dns:
     # Subscription of the DNS zone (may differ from the main one).
@@ -124,6 +73,44 @@ azure:
     resourceGroup: rg-example
     # Optional: region for a new account. Default: the resource group's.
     # location: uksouth
+
+# The models every tenant gets, by role. Each role becomes a Provider in every
+# tenant under a fixed name the profiles and `make builder` refer to: main ->
+# llm-main, long -> llm-long, mini -> llm-mini, embedding -> embedding,
+# realtime -> voice-realtime, stt -> voice-stt, tts -> voice-tts. `model` is the
+# deployment name in your Foundry account (the voice roles: in the voice
+# account). Optional per role: `defaults` (Provider defaults, over the chart's:
+# long already has maxTokens 16384 and a 120s stream idle timeout) and
+# `capabilities`. A role a tenant's profile uses must be here.
+models:
+  main: { model: gpt-4o }
+  # Long structured answers.
+  long: { model: gpt-4o }
+  mini: { model: gpt-5.4-mini }
+  embedding: { model: text-embedding-3-small }
+  # Optional: without realtime there is no voice (no voice Providers, and
+  # Larkmere's card line is off).
+  realtime: { model: gpt-realtime }
+  # whisper, not gpt-4o-mini-transcribe: PromptKit's OpenAI STT asks for
+  # response_format verbose_json, which only whisper accepts.
+  stt: { model: whisper }
+  tts: { model: gpt-4o-mini-tts }
+
+# Optional: remove the whole block when tenants need no shared content volume.
+# An NFS export each tenant gets its own subtree of (<path>/<tenant>/<tenant>).
+contentVolume:
+  nfs:
+    # Azure Files NFS: <storage account>.file.core.windows.net.
+    server: stexample.file.core.windows.net
+    # Azure Files NFS: /<storage account>/<share>.
+    path: /stexample/content
+    # StorageClass the PV uses. Default omnia-nfs-static.
+    storageClass: azurefile-nfs
+    # Size requested for the volume. Default 100Gi.
+    size: 10Gi
+    # The share-root claim in Omnia's namespace, used to create each tenant's
+    # subtree. Default omnia-workspace-content-nfs.
+    rootClaim: content-root
 
 postgres:
   # Postgres server host the tenants' databases live on.

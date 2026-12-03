@@ -30,18 +30,35 @@ metadata:
   namespace: omnia
 ---
 # Source: omnia-workspace/templates/workspace.yaml
-# What this workspace offers whoever installs into it. A Workspace and its
-# agents set the identity annotations; demos pick Providers by name.
+# What this workspace offers whoever installs into it; demos pick Providers by
+# name. cloudIdentity is the cloud block of the Workspace's cloud identity
+# (spec.cloudIdentities[].azure). nativeIdentity is what a pod that keeps its
+# own workload identity carries (privacy-api, memory-ingest): the
+# ServiceAccount annotations and the pod labels.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: omnia-workspace
   namespace: larkmere-mutual
 data:
-  workloadIdentityClientId: "cid-1"
-  workloadIdentityTenantId: "tenant-1"
-  providers: "gpt"
-  provider.llm.gpt: "gpt-4o"
+  cloudIdentity: |
+    azure:
+      clientID: cid-1
+      tenantID: tenant-1
+  nativeIdentity: |
+    podLabels:
+      azure.workload.identity/use: "true"
+    serviceAccountAnnotations:
+      azure.workload.identity/client-id: cid-1
+      azure.workload.identity/tenant-id: tenant-1
+  providers: "llm-main,llm-long,llm-mini,embedding,voice-realtime,voice-stt,voice-tts"
+  provider.llm.llm-main: "gpt-4o"
+  provider.llm.llm-long: "gpt-4o"
+  provider.llm.llm-mini: "gpt-5.4-mini"
+  provider.embedding.embedding: "text-embedding-3-small"
+  provider.llm.voice-realtime: "gpt-realtime"
+  provider.stt.voice-stt: "whisper"
+  provider.tts.voice-tts: "gpt-4o-mini-tts"
   sessionSecret: omnia-postgres
   memorySecret: omnia-postgres-memory
   privacySecret: omnia-postgres-privacy
@@ -49,7 +66,7 @@ data:
 ---
 # Source: omnia-workspace/templates/workspace.yaml
 # Native NFS scoped to this workspace's subtree of the share
-# (/<account>/<share>/<workspace>/<namespace>), so isolation is enforced by
+# (<path>/<workspace>/<namespace>), so isolation is enforced by
 # storage: a pod mounting the claim cannot reach another workspace's content.
 apiVersion: v1
 kind: PersistentVolume
@@ -130,7 +147,7 @@ subjects:
 apiVersion: omnia.altairalabs.ai/v1alpha1
 kind: Provider
 metadata:
-  name: gpt
+  name: llm-main
   namespace: larkmere-mutual
 spec:
   type: openai
@@ -148,12 +165,103 @@ spec:
 apiVersion: omnia.altairalabs.ai/v1alpha1
 kind: Provider
 metadata:
-  name: voice
+  name: llm-long
+  namespace: larkmere-mutual
+spec:
+  type: openai
+  role: llm
+  model: gpt-4o
+  platform:
+    type: azure
+    region: "swedencentral"
+    endpoint: "https://foundry.example.com"
+  auth:
+    type: workloadIdentity
+  capabilities: [text, streaming, tools, json, vision]
+  defaults:
+    maxTokens: 16384
+    streamIdleTimeout: 120s
+---
+# Source: omnia-workspace/templates/workspace.yaml
+apiVersion: omnia.altairalabs.ai/v1alpha1
+kind: Provider
+metadata:
+  name: llm-mini
+  namespace: larkmere-mutual
+spec:
+  type: openai
+  role: llm
+  model: gpt-5.4-mini
+  platform:
+    type: azure
+    region: "swedencentral"
+    endpoint: "https://foundry.example.com"
+  auth:
+    type: workloadIdentity
+  capabilities: [text, streaming, tools, json, vision]
+---
+# Source: omnia-workspace/templates/workspace.yaml
+apiVersion: omnia.altairalabs.ai/v1alpha1
+kind: Provider
+metadata:
+  name: embedding
+  namespace: larkmere-mutual
+spec:
+  type: openai
+  role: embedding
+  model: text-embedding-3-small
+  platform:
+    type: azure
+    region: "swedencentral"
+    endpoint: "https://foundry.example.com"
+  auth:
+    type: workloadIdentity
+---
+# Source: omnia-workspace/templates/workspace.yaml
+apiVersion: omnia.altairalabs.ai/v1alpha1
+kind: Provider
+metadata:
+  name: voice-realtime
+  namespace: larkmere-mutual
+spec:
+  type: openai
+  role: llm
+  model: gpt-realtime
+  platform:
+    type: azure
+    region: "swedencentral"
+    endpoint: "https://voice.example.com"
+  auth:
+    type: workloadIdentity
+  capabilities: [text, streaming, tools, audio, duplex]
+---
+# Source: omnia-workspace/templates/workspace.yaml
+apiVersion: omnia.altairalabs.ai/v1alpha1
+kind: Provider
+metadata:
+  name: voice-stt
+  namespace: larkmere-mutual
+spec:
+  type: openai
+  role: stt
+  model: whisper
+  platform:
+    type: azure
+    region: "swedencentral"
+    endpoint: "https://voice.example.com"
+  auth:
+    type: workloadIdentity
+---
+# Source: omnia-workspace/templates/workspace.yaml
+apiVersion: omnia.altairalabs.ai/v1alpha1
+kind: Provider
+metadata:
+  name: voice-tts
   namespace: larkmere-mutual
 spec:
   type: openai
   role: tts
-  model: neural
+  model: gpt-4o-mini-tts
   platform:
     type: azure
     region: "swedencentral"

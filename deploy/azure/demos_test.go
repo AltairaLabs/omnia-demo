@@ -198,14 +198,14 @@ func demosFixtures() map[string]string {
 	for k, v := range tenantExistingFixtures {
 		fx[k] = v
 	}
-	fx["*workloadIdentityClientId*"] = "cid-1"
-	fx["*workloadIdentityTenantId*"] = "tenant-1"
+	fx["*nativeIdentity*"] = "podLabels:\n  azure.workload.identity/use: \"true\"\nserviceAccountAnnotations:\n" +
+		"  azure.workload.identity/client-id: cid-1\n  azure.workload.identity/tenant-id: tenant-1\n"
 	fx["*get_agentruntime*"] = ""
 	fx["*get_sa*"] = "cid-1"
 	return fx
 }
 
-const demosScript = `export SITE="$PWD/testdata/${SITEFILE}"; export CHART=../../charts/omnia-demo PROFILE_DIR=../../profiles/azure
+const demosScript = `export SITE="$PWD/testdata/${SITEFILE}"; export CHART=../../charts/omnia-demo PROFILE_DIR=../../profiles
 bash ./demos.sh ${TENANT}
 `
 
@@ -224,13 +224,13 @@ func TestDemosOrder(t *testing.T) {
 		return -1
 	}
 	tenantAt := idx("helm", "upgrade --install workspace-larkmere-mutual")
-	cmAt := idx("kubectl", "get configmap omnia-workspace", "workloadIdentityClientId")
+	cmAt := idx("kubectl", "get configmap omnia-workspace", "nativeIdentity")
 	demoAt := idx("helm", "upgrade --install larkmere-mutual ", "-n larkmere-mutual")
 	idAt := idx("federated-credential create")
 	if tenantAt < 0 || cmAt < 0 || demoAt < 0 || idAt < 0 || !(tenantAt < cmAt && cmAt < demoAt && demoAt < idAt) {
 		t.Fatalf("order tenant=%d configmap=%d demo=%d identity=%d: %v", tenantAt, cmAt, demoAt, idAt, log)
 	}
-	for _, s := range []string{"profiles/azure/common.yaml", "profiles/azure/larkmere-mutual.yaml",
+	for _, s := range []string{"profiles/common.yaml", "profiles/larkmere-mutual.yaml",
 		"--set namespace=larkmere-mutual",
 		"--set-string workspace.runtimeIdentity.serviceAccountAnnotations.azure\\.workload\\.identity/client-id=cid-1",
 		"--set-string workspace.runtimeIdentity.serviceAccountAnnotations.azure\\.workload\\.identity/tenant-id=tenant-1",

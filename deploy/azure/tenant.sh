@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The Azure side of one tenant's Omnia workspace: its managed identity, its
 # Foundry (and voice) access, and the omnia-workspace chart (namespace,
-# databases, Providers, volume). Generic: it knows nothing about what will run
+# databases, a Provider per model role in site.yaml's `models`, volume). Generic: it knows nothing about what will run
 # in the workspace. Whatever installs into it reads the omnia-workspace
 # ConfigMap for the identity to put on each agent.
 #
@@ -66,27 +66,21 @@ values_file() {
     set_req .postgres.password.secretRef.name postgres.adminPassword.secret.name
     set_req .postgres.password.secretRef.key postgres.adminPassword.secret.key
   fi
-  set_req .foundry.endpoint azure.foundry.endpoint
-  set_req .foundry.region azure.foundry.region
-  if site_has azure.foundry.providers; then
-    yq -i '.foundry.providers = load(strenv(SITE)).azure.foundry.providers' "$f" || exit 1
+  set_val .cloud azure
+  # The model roles, as the site gives them: each becomes a Provider named for
+  # its role (llm-main, ..., voice-tts). The chart checks the role names.
+  if site_has models; then
+    yq -i '.models = load(strenv(SITE)).models' "$f" || exit 1
   fi
+  set_req .azure.foundry.endpoint azure.foundry.endpoint
+  set_req .azure.foundry.region azure.foundry.region
   if site_has azure.voice; then
-    set_req .voice.endpoint azure.voice.endpoint
-    set_req .voice.region azure.voice.region
-    if site_has azure.voice.providers; then
-      yq -i '.voice.providers = load(strenv(SITE)).azure.voice.providers' "$f" || exit 1
-    fi
+    set_req .azure.voice.endpoint azure.voice.endpoint
+    set_req .azure.voice.region azure.voice.region
   fi
-  # The chart's volume is on by default; without an azure.nfs block there is none.
-  if site_has azure.nfs; then
-    yq -i '.nfs.enabled = true' "$f" || exit 1
-    set_req .nfs.storageAccount azure.nfs.storageAccount
-    for k in shareName storageClass size rootClaim; do
-      if site_has "azure.nfs.$k"; then set_req ".nfs.$k" "azure.nfs.$k"; fi
-    done
-  else
-    yq -i '.nfs.enabled = false' "$f" || exit 1
+  # The content volume, as the site gives it; without one there is none.
+  if site_has contentVolume; then
+    yq -i '.contentVolume = load(strenv(SITE)).contentVolume' "$f" || exit 1
   fi
   set_val .identity.clientId "$1"
   set_val .identity.tenantId "$2"

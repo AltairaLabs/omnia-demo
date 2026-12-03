@@ -15,7 +15,7 @@ var update = flag.Bool("update", false, "rewrite the golden renders in testdata/
 const goldenSite = "testdata/site-full.yaml"
 
 // profileDir is where the tenant profiles live, from the repo root.
-const profileDir = "profiles/azure"
+const profileDir = "profiles"
 
 // lintRender renders a tenant exactly as `make lint` does: the demo chart with
 // the common profile, the tenant's profile, site-values.sh's overlay and the

@@ -1,18 +1,20 @@
-# The Azure profile: values every demo tenant shares on Omnia on AKS, layered
-# under the tenant's own file by `make demos`.
+# Values every demo tenant shares, on any cloud, layered under the tenant's own
+# file by `make demos`.
 #
-# Everything Azure-specific a tenant needs is made by `make azure-tenant
+# Everything cloud-specific a tenant needs is made by `make tenant
 # WS=<tenant>` (the omnia-workspace chart): the namespace, the workspace's own
-# databases and their Secrets, the keyless Foundry Providers named below, the
-# content volume and a managed identity. `make demos` reads that identity from
+# databases and their Secrets, one keyless Provider per model role in the
+# site's `models` (llm-main, llm-long, llm-mini, embedding, voice-realtime,
+# voice-stt, voice-tts; the profiles name these), the content volume and the
+# workspace's identity. `make demos` reads that identity from
 # the workspace's omnia-workspace ConfigMap. What belongs to your install (the
 # owner groups, your DNS zone, your Key Vault, your sign-in provider, your
 # gateway) is not here: deploy/azure/site-values.sh prints it from
 # deploy/azure/site.yaml, and `make demos` layers it after the profile.
 
-# Every agent runs on the tenant's keyless Foundry gpt-4o Provider.
+# Every agent runs on the tenant's main model.
 llm:
-  providerRef: azure-foundry-gpt-4o
+  providerRef: llm-main
 
 workspace:
   create: true
@@ -29,7 +31,7 @@ workspace:
         database:
           secretRef: { name: omnia-postgres-memory }
         # Required from beta.22: no embedding Provider, no memory-api.
-        providerRef: { name: azure-foundry-embedding }
+        providerRef: { name: embedding }
         # Keyless Foundry embeddings. `make azure-identity` federates and
         # annotates memory-api's SA (memory-<tenant>-default).
         podOverrides:

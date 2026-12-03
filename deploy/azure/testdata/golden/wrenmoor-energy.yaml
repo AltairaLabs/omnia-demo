@@ -1778,7 +1778,7 @@ spec:
   providers:
     - name: default
       providerRef:
-        name: azure-foundry-gpt-4o
+        name: llm-main
 ---
 # Source: omnia-demo/templates/data-analyst.yaml
 # The data analyst as a FUNCTION: a question in, a typed answer out, at
@@ -1845,7 +1845,7 @@ spec:
   providers:
     - name: default
       providerRef:
-        name: azure-foundry-gpt-4o
+        name: llm-main
 ---
 # Source: omnia-demo/templates/data-analyst.yaml
 # The same analyst as an A2A peer, for the on-call incident agent.
@@ -1894,7 +1894,7 @@ spec:
   providers:
     - name: default
       providerRef:
-        name: azure-foundry-gpt-4o
+        name: llm-main
 ---
 # Source: omnia-demo/templates/field-service.yaml
 # Wrenmoor Energy's field-service copilot. What it knows comes from the field
@@ -1943,7 +1943,7 @@ spec:
   providers:
     - name: default
       providerRef:
-        name: azure-foundry-gpt-4o
+        name: llm-main
 ---
 # Source: omnia-demo/templates/incident-agent.yaml
 # The on-call incident agent. A CHAT agent: an engineer works the incident
@@ -1991,7 +1991,7 @@ spec:
   providers:
     - name: default
       providerRef:
-        name: azure-foundry-gpt-4o
+        name: llm-main
 ---
 # Source: omnia-demo/templates/poppy-company-agent.yaml
 # The tenant's Company Agent under the Personal Agent Protocol (PAP 1.0,
@@ -2045,7 +2045,7 @@ spec:
   providers:
     - name: default
       providerRef:
-        name: azure-foundry-gpt-4o
+        name: llm-main
 ---
 # Source: omnia-demo/templates/wren-agent.yaml
 # Wren, the customer assistant in the portal's side panel. A CHAT agent behind
@@ -2085,7 +2085,7 @@ spec:
   providers:
     - name: default
       providerRef:
-        name: azure-foundry-gpt-4o
+        name: llm-main
 ---
 # Source: omnia-demo/templates/poppy-account-tools.yaml
 # The account tools' credential. When a Personal Agent sends a conversation
@@ -3185,7 +3185,7 @@ spec:
           labels:
             azure.workload.identity/use: "true"
         providerRef:
-          name: azure-foundry-embedding
+          name: embedding
       mode: managed
       name: default
       session:

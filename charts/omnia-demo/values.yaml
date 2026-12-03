@@ -207,16 +207,16 @@ mortgageUnderwriting:
 # ToolRegistry, ToolPolicy and privacy policy as pii-chat, so the call is held
 # to exactly the same controls as the chat. Needs piiChat (its tools, policy
 # and portal) and a Provider whose model streams audio (duplex), such as
-# the install's azure-foundry-gpt-realtime.
+# the install's voice-realtime.
 # ---------------------------------------------------------------------------
 cardLine:
   enabled: false
   # -- The realtime voice Provider. Required: a text model can't take the call.
-  providerRef: azure-foundry-gpt-realtime
+  providerRef: voice-realtime
   # -- The tts Provider that speaks the AI disclosure at the start of every
   # call, synthesised by the platform (the pack requires one). A realtime agent
   # has no other use for it.
-  disclosureProviderRef: azure-foundry-tts
+  disclosureProviderRef: voice-tts
 
 # ---------------------------------------------------------------------------
 # piiChat — Larkmere's member assistant (demos 6, 7 and 9)
@@ -608,7 +608,7 @@ incidentAgent:
 # One client matter per invocation, under the workspace's daily budget (workspace.costControls). It runs on a
 # mock Provider, at a fraction of a cent a run, against a cap of fractions of a
 # cent: spending real money to show that spending stops would be burning it.
-# Put it in a workspace of its own (profiles/azure/halvern-research.yaml): a
+# Put it in a workspace of its own (profiles/halvern-research.yaml): a
 # budget covers every agent in its workspace, and reaching it would block them
 # all.
 researchFunction:

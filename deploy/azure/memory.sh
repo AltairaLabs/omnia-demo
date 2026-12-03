@@ -7,7 +7,7 @@
 #   deploy/azure/memory.sh
 #
 # Which tenants get a container is read from the profiles in this repo
-# (profiles/azure/<tenant>.yaml, memory.enabled: true), never from the cluster.
+# (profiles/<tenant>.yaml, memory.enabled: true), never from the cluster.
 # Their documents are memory-documents/<tenant>/, subfolders included: a blob's
 # name is the file's path under that directory (member-guidance/x.md). A site.yaml without an `azure.memory`
 # block turns memory off: this script then does nothing.
@@ -25,7 +25,7 @@ source "$here/../lib/lib.sh"
 # shellcheck source=az.sh
 source "$here/az.sh"
 
-profiles="${PROFILES_DIR:-$here/../../profiles/azure}"
+profiles="${PROFILES_DIR:-$here/../../profiles}"
 docs="${DOCS_DIR:-$here/../../memory-documents}"
 
 if ! site_has azure.memory; then

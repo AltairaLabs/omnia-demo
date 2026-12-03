@@ -567,7 +567,7 @@ spec:
   providers:
     - name: default
       providerRef:
-        name: azure-foundry-gpt-4o
+        name: llm-main
 ---
 # Source: omnia-demo/templates/personal-agent.yaml
 # The agent's public identity on its own host. ONLY the two PAP documents,
@@ -830,7 +830,7 @@ spec:
           labels:
             azure.workload.identity/use: "true"
         providerRef:
-          name: azure-foundry-embedding
+          name: embedding
       mode: managed
       name: default
       session:

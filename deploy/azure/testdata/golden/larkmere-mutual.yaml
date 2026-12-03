@@ -2400,11 +2400,11 @@ spec:
     - name: default
       role: llm
       providerRef:
-        name: azure-foundry-gpt-realtime
+        name: voice-realtime
     - name: disclosure
       role: tts
       providerRef:
-        name: azure-foundry-tts
+        name: voice-tts
   runtime:
     replicas: 1
 ---
@@ -2499,7 +2499,7 @@ spec:
     - name: default
       providerRef:
         # Deterministic mode always runs on the demo's own mock Provider.
-        name: azure-foundry-gpt-4o
+        name: llm-main
 ---
 # Source: omnia-demo/templates/mortgage-agent.yaml
 # Backend processing, not chat. A case arrives as a typed function invocation;
@@ -2594,7 +2594,7 @@ spec:
     - name: default
       providerRef:
         # Deterministic mode always runs on the demo's own mock Provider.
-        name: azure-foundry-gpt-4o-long
+        name: llm-long
 ---
 # Source: omnia-demo/templates/pii-chat-agent.yaml
 # A chat agent, deliberately. Everything else in this chart that carries a
@@ -2700,7 +2700,7 @@ spec:
     - name: default
       providerRef:
         # Deterministic mode always runs on the demo's own mock Provider.
-        name: azure-foundry-gpt-4o
+        name: llm-main
     # The pack's `guard` slot: the classifier its topic_policy guardrail asks.
     # Bound by slot name, which is what the guardrail's params.provider names.
     - name: guard
@@ -2712,7 +2712,7 @@ spec:
     # the agent's model; the eval worker judges with it (Omnia #3965).
     - name: judge
       providerRef:
-        name: azure-foundry-gpt-5-4-mini
+        name: llm-mini
   # Realtime evals, for the canary gate. The candidate packs declare the
   # judge, and the eval worker (which runs llm_judge) scores each session with
   # the pack it ran, labelled with the session's variant.
@@ -2787,7 +2787,7 @@ spec:
   providers:
     - name: default
       providerRef:
-        name: azure-foundry-gpt-4o
+        name: llm-main
 ---
 # Source: omnia-demo/templates/poppy-account-tools.yaml
 # The account tools' credential. When a Personal Agent sends a conversation
@@ -4159,7 +4159,7 @@ spec:
         envelopeRef:
           name: larkmere-dreaming
         providerRef:
-          name: azure-foundry-gpt-4o
+          name: llm-main
         schedule: 17 18 * * *
         selection:
           agents:
@@ -4184,7 +4184,7 @@ spec:
         policyRef:
           name: larkmere-mutual-memory
         providerRef:
-          name: azure-foundry-embedding
+          name: embedding
       mode: managed
       name: default
       referral: {}

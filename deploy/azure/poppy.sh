@@ -7,7 +7,7 @@
 #
 # It prints the vault URL to put in a profile's poppy.account.encryption.vaultURL.
 # Which tenants get the key is read from the profiles in this repo
-# (profiles/azure/<tenant>.yaml), never from the cluster. DRY_RUN=1 prints each
+# (profiles/<tenant>.yaml), never from the cluster. DRY_RUN=1 prints each
 # write instead of running it. PROFILES_DIR overrides the profiles directory
 # (the tests point it at fixtures).
 set -euo pipefail
@@ -21,7 +21,7 @@ source "$here/az.sh"
 # shellcheck source=hosts.sh
 source "$here/hosts.sh"
 
-profiles="${PROFILES_DIR:-$here/../../profiles/azure}"
+profiles="${PROFILES_DIR:-$here/../../profiles}"
 
 # Everything is read, and every required value resolved, before the first
 # write. These run at the top level (not inside $(...) functions) so that a

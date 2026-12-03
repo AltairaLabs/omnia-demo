@@ -29,7 +29,7 @@ Provider with workload identity:
 # tenant.yaml
 namespace: larkmere-mutual
 llm:
-  providerRef: azure-foundry-gpt-4o      # no demo creates a Provider of its own
+  providerRef: llm-main               # no demo creates a Provider of its own
 workspace:
   create: true
   displayName: Larkmere Mutual
@@ -39,7 +39,7 @@ workspace:
       session: { database: { secretRef: { name: omnia-postgres } } }
       memory:
         database: { secretRef: { name: omnia-postgres-memory } }
-        providerRef: { name: azure-foundry-embedding }   # memory needs one
+        providerRef: { name: embedding }     # memory needs one
   runtimeServiceAccount:                 # every agent runs as this SA
     name: omnia-runtime-wi
     annotations: { azure.workload.identity/client-id: <client-id> }
@@ -163,7 +163,7 @@ corpus's types and relations (`<workspace>-memory`, or `galaxy.policyName`) and
 points the Workspace's memory services at it.
 
 ```yaml
-galaxy: { enabled: true }   # profiles/azure/larkmere-mutual.yaml
+galaxy: { enabled: true }   # profiles/larkmere-mutual.yaml
 ```
 
 The seed is a Job named after the seeder image and the fixture, so each new
