@@ -1,4 +1,4 @@
-# What tenant.sh needs and nothing optional: no voice, nfs, images.
+# What tenant.sh needs and nothing optional: no voice, content volume, images.
 cloud: azure
 kubeContext: kind-demo
 azure:
@@ -13,6 +13,8 @@ azure:
     endpoint: https://foundry.example.com
     accountId: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-ai/providers/Microsoft.CognitiveServices/accounts/foundry
     region: swedencentral
+models:
+  main: { model: gpt-4o }
 postgres:
   host: pg.example.com
   adminLogin: pgadmin

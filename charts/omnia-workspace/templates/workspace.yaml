@@ -43,16 +43,17 @@
 {{- end }}
 {{- end }}
 {{- /* No realtime model, no voice: stt and tts serve only voice agents. */}}
-{{- $voice := not (empty (index $models "realtime")) }}
+{{- /* A role is present when models.<role>.model is set; site-values.sh uses the same test. */}}
+{{- $voice := not (empty (index $models "realtime" | default dict).model) }}
 {{- $providers := list }}
 {{- range $r := $roles }}
-{{- $m := index $models $r }}
-{{- if and $m (or $voice (not (has $r $voiceRoles))) }}
+{{- $m := index $models $r | default dict }}
+{{- if and $m.model (or $voice (not (has $r $voiceRoles))) }}
 {{- $d := index $.Values.roleDefaults $r | default dict }}
 {{- $acct := ternary $.Values.azure.voice $.Values.azure.foundry (has $r $voiceRoles) }}
 {{- $acctName := ternary "azure.voice" "azure.foundry" (has $r $voiceRoles) }}
 {{- $p := dict "role" $r "name" (index $names $r) "specRole" (index $specRoles $r) }}
-{{- $_ := set $p "model" (required (printf "models.%s.model is required" $r) $m.model) }}
+{{- $_ := set $p "model" $m.model }}
 {{- $_ := set $p "endpoint" (required (printf "%s.endpoint is required for models.%s" $acctName $r) $acct.endpoint) }}
 {{- $_ := set $p "region" (required (printf "%s.region is required for models.%s" $acctName $r) $acct.region) }}
 {{- $_ := set $p "capabilities" ($m.capabilities | default $d.capabilities) }}

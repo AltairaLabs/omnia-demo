@@ -376,6 +376,40 @@ export SITE="$d/site.yaml"; bash ./site-values.sh larkmere-mutual 2>/dev/null | 
 	}
 }
 
+// The card line's own Providers (the chart's defaults: voice-realtime and
+// voice-tts) are checked when it stays on.
+func TestSiteValuesCardLineNeedsItsRoles(t *testing.T) {
+	_, out, err := scripttest.Run(t, `d="$(mktemp -d)"; yq e 'del(.models.tts)' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
+export SITE="$d/site.yaml"; bash ./site-values.sh larkmere-mutual`, nil, nil)
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "site.yaml: models.tts is required (larkmere-mutual uses voice-tts)") {
+		t.Errorf("want exit 1 naming models.tts, got %v %q", err, out)
+	}
+	// A tenant without the card line does not need it.
+	if _, out, err := scripttest.Run(t, `d="$(mktemp -d)"; yq e 'del(.models.tts)' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
+export SITE="$d/site.yaml"; bash ./site-values.sh wrenmoor-energy`, nil, nil); err != nil {
+		t.Errorf("wrenmoor has no card line: %v %q", err, out)
+	}
+}
+
+// A role is present only when it has a model, in site-values.sh and in the
+// chart alike: realtime: {} is no voice, and long: {} is no llm-long.
+func TestRolePresentMeansModel(t *testing.T) {
+	_, out, err := scripttest.Run(t, `d="$(mktemp -d)"; yq e '.models.realtime = {}' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
+export SITE="$d/site.yaml"; bash ./site-values.sh larkmere-mutual 2>/dev/null | yq e '.cardLine.enabled' -`, nil, nil)
+	if err != nil || strings.TrimSpace(out) != "false" {
+		t.Errorf("realtime: {}: want the card line off, got %v %q", err, out)
+	}
+	_, out, err = scripttest.Run(t, `d="$(mktemp -d)"; yq e '.models.long = {}' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
+export SITE="$d/site.yaml"; bash ./site-values.sh larkmere-mutual`, nil, nil)
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "models.long is required") {
+		t.Errorf("long: {}: want exit 1 naming models.long, got %v %q", err, out)
+	}
+	r := mustTemplate(t, voiceRoles("models.realtime.model=", "models.long.model=")...)
+	if strings.Contains(r, "voice-") || strings.Contains(r, "llm-long") {
+		t.Errorf("roles without a model rendered Providers:\n%s", r)
+	}
+}
+
 func keys(m map[string]string) []string {
 	var k []string
 	for x := range m {

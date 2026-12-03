@@ -62,7 +62,8 @@ cloud: azure
 #
 # Each role is {model, defaults?, capabilities?}; `model` is the deployment
 # name (Azure: in your Foundry account). defaults and capabilities are laid
-# over roleDefaults below. A role left out makes no Provider. Without
+# over roleDefaults below. A role left out, or without a model, makes no
+# Provider. Without
 # `realtime` no voice Provider is made at all, stt and tts included.
 models: {}
 #   main:      { model: gpt-4o }

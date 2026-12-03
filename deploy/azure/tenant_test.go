@@ -294,3 +294,32 @@ func TestTenantValuesMinimal(t *testing.T) {
 		}
 	}
 }
+
+// A site file in the old shape, or one without models, is refused before any
+// call: the chart no longer reads those keys, and an upgrade would delete the
+// workspace's Providers or its content volume.
+func TestTenantRefusesOldSiteKeys(t *testing.T) {
+	for _, c := range []struct{ edit, want string }{
+		{`.azure.foundry.providers = [{"name": "gpt", "role": "llm", "model": "gpt-4o"}]`, "azure.foundry.providers is no longer read: give the models by role in top-level models:"},
+		{`.azure.voice.providers = [{"name": "v", "role": "tts", "model": "m"}]`, "azure.voice.providers is no longer read: give the models by role in top-level models:"},
+		{`.azure.nfs = {"storageAccount": "stdemo", "shareName": "content"}`, "azure.nfs is no longer read: move it to top-level contentVolume.nfs:"},
+		{`del(.models)`, "site.yaml: models is required"},
+	} {
+		for _, args := range []string{"larkmere-mutual", "--values larkmere-mutual cid-1 tenant-1"} {
+			log, out, err := scripttest.Run(t, `d="$(mktemp -d)"; yq e '`+c.edit+`' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
+export SITE="$d/site.yaml"; bash ./tenant.sh `+args, nil, tenantExistingFixtures)
+			if scripttest.ExitCode(err) != 1 || !strings.Contains(out, c.want) {
+				t.Errorf("%s (%s): want exit 1 with %q, got %v %q", c.edit, args, c.want, err, out)
+			}
+			if len(log) != 0 {
+				t.Errorf("%s (%s): calls made before the check: %v", c.edit, args, log)
+			}
+		}
+	}
+	// Removing a release needs none of it.
+	log, out, err := scripttest.Run(t, `d="$(mktemp -d)"; yq e '.azure.nfs = {"storageAccount": "s"} | del(.models)' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
+export SITE="$d/site.yaml"; bash ./tenant.sh --remove larkmere-mutual`, nil, nil)
+	if err != nil || len(log) != 1 {
+		t.Errorf("remove with an old site: %v %q %v", err, out, log)
+	}
+}

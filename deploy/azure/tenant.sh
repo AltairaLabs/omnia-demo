@@ -39,6 +39,28 @@ source "$here/az.sh"
 omnia_ns="$(site_req omnia.namespace)"
 release="workspace-$tenant"
 
+# A site file in the old shape is refused before anything is written: the
+# chart no longer reads these keys, and an upgrade without them would delete
+# the workspace's Providers or its content volume.
+if [ "$mode" != remove ]; then
+  if site_has azure.foundry.providers || site_has azure.voice.providers; then
+    for k in azure.foundry.providers azure.voice.providers; do
+      if site_has "$k"; then
+        echo "site.yaml: $k is no longer read: give the models by role in top-level models: (main, long, mini, embedding, realtime, stt, tts; see deploy/azure/site.example.yaml)" >&2
+      fi
+    done
+    exit 1
+  fi
+  if site_has azure.nfs; then
+    echo "site.yaml: azure.nfs is no longer read: move it to top-level contentVolume.nfs: {server: <storageAccount>.file.core.windows.net, path: /<storageAccount>/<shareName>, storageClass, size, rootClaim} (see deploy/azure/site.example.yaml)" >&2
+    exit 1
+  fi
+  if ! site_has models; then
+    echo "site.yaml: models is required (the model for each role: main, long, mini, embedding, and optionally realtime, stt, tts; see deploy/azure/site.example.yaml)" >&2
+    exit 1
+  fi
+fi
+
 # values_file <clientId> <tenantId>: the chart's values for this tenant, from
 # site.yaml. Only what the install sets is written; the rest is the chart's.
 values_file() {
@@ -69,9 +91,7 @@ values_file() {
   set_val .cloud azure
   # The model roles, as the site gives them: each becomes a Provider named for
   # its role (llm-main, ..., voice-tts). The chart checks the role names.
-  if site_has models; then
-    yq -i '.models = load(strenv(SITE)).models' "$f" || exit 1
-  fi
+  yq -i '.models = load(strenv(SITE)).models' "$f" || exit 1
   set_req .azure.foundry.endpoint azure.foundry.endpoint
   set_req .azure.foundry.region azure.foundry.region
   if site_has azure.voice; then

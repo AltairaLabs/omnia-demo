@@ -73,7 +73,10 @@ esac
 
 # Model roles. omnia-workspace makes one Provider per role in the site's
 # `models` (llm-main, llm-long, llm-mini, embedding, voice-realtime, voice-stt,
-# voice-tts), so every one the tenant's profile names needs its role there.
+# voice-tts), so every one the tenant uses needs its role there. A role is
+# present when models.<role>.model is set, here and in the chart alike.
+role_present() { [ -n "$(site_get "models.$1.model")" ]; }
+
 profile_dir="${PROFILE_DIR:-$here/../../profiles}"
 profile_files=()
 for p in "$profile_dir/common.yaml" "$profile_dir/$tenant.yaml"; do
@@ -83,6 +86,23 @@ refs=""
 if [ "${#profile_files[@]}" -gt 0 ]; then
   refs="$(yq ea '.. | select(tag == "!!str")' "${profile_files[@]}" | sort -u)"
 fi
+
+# The card line is a realtime voice agent. Without models.realtime the workspace
+# has no voice Providers, so a profile's card line is turned off, not left
+# pointing at a Provider that is not there. When it stays on, the Providers it
+# runs on (the chart's defaults, or the profile's) are checked like the rest.
+card_off=0
+if [ "${#profile_files[@]}" -gt 0 ] &&
+  [ "$(yq ea '. as $p ireduce ({}; . * $p) | .cardLine.enabled == true' "${profile_files[@]}")" = "true" ]; then
+  if role_present realtime; then
+    card_refs="$(yq ea '. as $p ireduce ({}; . * $p) | .cardLine | (.providerRef, .disclosureProviderRef) | select(. != null)' \
+      "$here/../../charts/omnia-demo/values.yaml" "${profile_files[@]}")"
+    refs="$refs"$'\n'"$card_refs"
+  else
+    card_off=1
+  fi
+fi
+
 while IFS= read -r ref; do
   case "$ref" in
     llm-main | llm-long | llm-mini) role="${ref#llm-}" ;;
@@ -90,21 +110,11 @@ while IFS= read -r ref; do
     voice-realtime | voice-stt | voice-tts) role="${ref#voice-}" ;;
     *) continue ;;
   esac
-  if ! site_has "models.$role.model"; then
-    echo "site.yaml: models.$role is required (the $tenant profile uses $ref)" >&2
+  if ! role_present "$role"; then
+    echo "site.yaml: models.$role is required ($tenant uses $ref)" >&2
     exit 1
   fi
 done <<<"$refs"
-
-# The card line is a realtime voice agent. Without models.realtime the workspace
-# has no voice Providers, so a profile's card line is turned off, not left
-# pointing at a Provider that is not there.
-card_off=0
-if [ "${#profile_files[@]}" -gt 0 ] &&
-  [ "$(yq ea '. as $p ireduce ({}; . * $p) | .cardLine.enabled == true' "${profile_files[@]}")" = "true" ] &&
-  ! site_has models.realtime; then
-  card_off=1
-fi
 
 # The scope guardrail's gateway key, from the install's secret store. Without a
 # `guardrail` block the profile leaves it off, and the chart strips the validator.
