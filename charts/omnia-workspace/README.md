@@ -8,6 +8,9 @@ The Azure side of one Omnia workspace, one Helm release per workspace
   `omnia-postgres-privacy`, each holding `POSTGRES_CONN`);
 - a pre-install Job that creates the workspace's own three databases
   (`omnia_sessions_<slug>`, `omnia_memory_<slug>`, `omnia_consent_<slug>`);
+- the workspace's own Redis (`workspace-redis`: Deployment, Service and a
+  Secret with a generated `password` and the full `url`), unless
+  `redis.enabled=false`;
 - keyless Foundry Providers, and voice Providers when `voice.endpoint` is set;
 - when `nfs.enabled`, the workspace-content PV and PVC and a Job that creates
   the workspace's subtree of the share.
