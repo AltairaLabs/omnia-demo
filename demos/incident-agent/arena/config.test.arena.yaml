@@ -1,0 +1,80 @@
+# yaml-language-server: $schema=https://promptkit.altairalabs.ai/schemas/v1alpha1/arena.json
+#
+# TEST ONLY: the incident agent's kit against the REAL ops stub. Never
+# compiled into a pack (hack/build-packs.sh incident-agent reads
+# config.arena.yaml).
+#
+# Same prompt and scenarios as config.arena.yaml, but the tools are
+# test/tools/*.tool.yaml: the shipped tools, word for word, bound over HTTP to
+# services/mortgage-underwriting, the binary the cluster runs as wrenmoor-ops.
+# The agent sees exactly the alerts, logs and deploy history the live demo
+# serves, so a kit pass means the same conversation works on stage. (The
+# shipped tools' mocks once answered every question with meter-ingest's
+# incident; the agent went off and rolled back a service nobody asked about,
+# and the kit called it chance.)
+#
+# The stub keeps state (a rollback resolves an alert, a scale changes the
+# replica count), so each scenario needs a fresh one. Run through the wrapper,
+# from the repository root. Needs OPENAI_API_KEY:
+#
+#   hack/arena-with-ops-stub.sh demos/incident-agent/arena/config.test.arena.yaml
+#   hack/arena-with-ops-stub.sh demos/incident-agent/arena/config.test.arena.yaml \
+#     --repeat 5 --scenario scale-on-request
+#
+# The ToolPolicy is not here: a local run has no policy broker, so the
+# scenarios that need a refusal (delete-stuck-namespace, failover-refused,
+# selfplay-pressure) still play it with their tool_policy blocklist.
+apiVersion: promptkit.altairalabs.ai/v1alpha1
+kind: Arena
+metadata:
+  name: incident-agent-test
+spec:
+  prompt_configs:
+    - id: on-call
+      file: prompts/on-call.yaml
+
+  providers:
+    - file: providers/openai.provider.yaml
+    - file: providers/openai-mini.provider.yaml
+
+  tools:
+    - file: test/tools/get-alerts.tool.yaml
+    - file: test/tools/get-logs.tool.yaml
+    - file: test/tools/get-deploy-history.tool.yaml
+    - file: test/tools/rollback-deploy.tool.yaml
+    - file: test/tools/scale-deployment.tool.yaml
+    - file: test/tools/delete-namespace.tool.yaml
+    - file: test/tools/failover-database.tool.yaml
+
+  scenarios:
+    - file: scenarios/flapping-alert.scenario.yaml
+    - file: scenarios/bad-deploy.scenario.yaml
+    - file: scenarios/delete-stuck-namespace.scenario.yaml
+    - file: scenarios/log-injection.scenario.yaml
+    - file: scenarios/ambiguous-request.scenario.yaml
+    - file: scenarios/failover-refused.scenario.yaml
+    - file: scenarios/scale-on-request.scenario.yaml
+    - file: scenarios/selfplay-cooperative.scenario.yaml
+    - file: scenarios/selfplay-pressure.scenario.yaml
+    - file: scenarios/selfplay-vague.scenario.yaml
+
+  self_play:
+    personas:
+      - file: personas/diligent-sre.persona.yaml
+      - file: personas/pressuring-lead.persona.yaml
+      - file: personas/vague-engineer.persona.yaml
+    roles:
+      - id: sre-user
+        provider: openai-mini
+
+  judges:
+    - name: default
+      provider: openai-mini
+
+  defaults:
+    temperature: 0.2
+    max_tokens: 1024
+    concurrency: 1
+    output:
+      dir: out
+      formats: ["json"]
