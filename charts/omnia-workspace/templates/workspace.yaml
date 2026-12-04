@@ -283,7 +283,8 @@ spec:
     path: {{ $nfsPath | quote }}
 ---
 # The claim the operator would create lazily on first Arena use; made here
-# with its name and labels so the operator adopts it. Kept on uninstall.
+# with its name and labels so the operator adopts it. Its data is on the NFS
+# share and survives an uninstall; the claim goes with the namespace.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

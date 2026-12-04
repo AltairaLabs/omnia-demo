@@ -183,8 +183,11 @@ fixture site file, with no cluster.
   `--cancel` first (`hack/rename-embedding-provider.sh --cancel
   <kube-context> <tenant>`): it calls memory-api's cancel route, puts the
   Workspace back as the chart has it and deletes the temporary Provider.
+  memory-api then refuses to start again until the move is rerun.
 - **`make tenant-remove WS=<tenant>`** uninstalls the workspace release.
-  Its databases, volume content, identity and `workspace-redis` Secret stay.
+  The tenant namespace goes with it, and everything in it (its Secrets
+  included); its databases, the content on the NFS share and its identity
+  stay.
 - **`DRY_RUN=1`** before any target prints each write as `DRY_RUN: <command>`
   and runs none; reads still run.
 - Every step checks before it writes, so running again changes nothing.
