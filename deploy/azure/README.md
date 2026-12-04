@@ -155,6 +155,15 @@ fixture site file, with no cluster.
   the chart has moved the workloads off them (`identity.sh --prune`); before
   that, `identity.sh` deletes just enough of them to fit an identity's 20,
   never the cloud identity the Workspace uses at the time.
+- **Upgrading an install from before the `models` roles.** The embedding
+  Provider's name changes (`azure-foundry-embedding` → `embedding`), and
+  memory-api records its model as `<Provider name>/<model>`. After
+  `make demos`, a memory-api with a store refuses to start with
+  `memory_meta does not match configuration`. For each such tenant, run
+  `hack/rename-embedding-provider.sh <kube-context> <tenant>`. It runs Omnia's
+  documented model change: recall stays online while the store re-embeds,
+  paced by the embedding deployment's rate limit (about 200 vectors a
+  minute). Rerunning it resumes a change already under way.
 - **`make tenant-remove WS=<tenant>`** uninstalls the workspace release.
   Its databases, volume content and identity stay.
 - **`DRY_RUN=1`** before any target prints each write as `DRY_RUN: <command>`
