@@ -173,7 +173,16 @@ fixture site file, with no cluster.
   `hack/rename-embedding-provider.sh <kube-context> <tenant>`. It runs Omnia's
   documented model change: recall stays online while the store re-embeds,
   paced by the embedding deployment's rate limit (about 200 vectors a
-  minute). Rerunning it resumes a change already under way.
+  minute). Rerunning it resumes a change already under way, and on a tenant
+  whose store is already on `embedding` it says so and changes nothing. It
+  forwards a free local port to memory-api for each run, so tenants can run
+  in parallel; `PORT=<n>` picks the port instead. Don't run `make demos` on
+  a tenant while its move runs: the chart puts back `providerRef: embedding`
+  without `nextProviderRef`, and memory-api refuses to start until the
+  script is rerun. To stop a move that has not swapped yet, run it with
+  `--cancel` first (`hack/rename-embedding-provider.sh --cancel
+  <kube-context> <tenant>`): it calls memory-api's cancel route, puts the
+  Workspace back as the chart has it and deletes the temporary Provider.
 - **`make tenant-remove WS=<tenant>`** uninstalls the workspace release.
   Its databases, volume content, identity and `workspace-redis` Secret stay.
 - **`DRY_RUN=1`** before any target prints each write as `DRY_RUN: <command>`
