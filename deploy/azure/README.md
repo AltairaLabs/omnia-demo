@@ -155,6 +155,11 @@ fixture site file, with no cluster.
   the chart has moved the workloads off them (`identity.sh --prune`); before
   that, `identity.sh` deletes just enough of them to fit an identity's 20,
   never the cloud identity the Workspace uses at the time.
+- **Upgrading an install from before workspace isolation.** Add
+  `postgres.cidr` (the Postgres server's subnet) to `deploy/site.yaml`.
+  Every workspace is network-isolated by default, and this is the one private
+  range it may send to; without it `make demos` stops, naming the field,
+  before it writes anything.
 - **Upgrading an install from before the `models` roles.** The embedding
   Provider's name changes (`azure-foundry-embedding` → `embedding`), and
   memory-api records its model as `<Provider name>/<model>`. After

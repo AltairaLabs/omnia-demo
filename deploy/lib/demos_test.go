@@ -105,6 +105,18 @@ func TestDemosOrder(t *testing.T) {
 	}
 }
 
+// A site without postgres.cidr (a pre-isolation site file) stops demos.sh
+// before the tenant step or any hook: no call at all, so no write.
+func TestDemosMissingPostgresCIDRWritesNothing(t *testing.T) {
+	log, out, err := scripttest.Run(t, inTree(`del(.postgres)`, demosRun), nil, nil)
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "site.yaml: postgres.cidr is required") {
+		t.Errorf("want exit 1 naming postgres.cidr, got %v %q", err, out)
+	}
+	if len(log) != 0 {
+		t.Errorf("nothing may run before the check: %v", log)
+	}
+}
+
 // A failed install leaves the old trust: cloud_after_chart does not run.
 func TestDemosChartFailureSkipsAfterChart(t *testing.T) {
 	log, out, err := scripttest.Run(t, inTree(".", demosRun), map[string]string{

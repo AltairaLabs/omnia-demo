@@ -41,6 +41,23 @@ if [ "$(yq e '.ownerGroups | length' "$SITE")" -eq 0 ]; then
   exit 1
 fi
 
+profile_dir="${PROFILE_DIR:-$here/../../profiles}"
+profile_files=()
+for p in "$profile_dir/common.yaml" "$profile_dir/$tenant.yaml"; do
+  if [ -f "$p" ]; then profile_files+=("$p"); fi
+done
+
+# The Postgres subnet, the one private range an isolated workspace may send to.
+# Isolation is on unless the profile turns it off (charts/omnia-demo/values.yaml),
+# and the chart refuses an isolated workspace without the subnet. That refusal
+# comes at helm time, after the tenant step has written, so it is checked here,
+# before any hook runs.
+pg_cidr=""
+if [ "$(yq ea '. as $p ireduce ({}; . * $p) | .workspace.networkPolicy.isolate == true' \
+  "$here/../../charts/omnia-demo/values.yaml" ${profile_files[@]+"${profile_files[@]}"})" = "true" ]; then
+  pg_cidr="$(site_req postgres.cidr)"
+fi
+
 zone=""
 case "$tenant" in
   larkmere-mutual | wrenmoor-energy | ellens-assistant) zone="$(site_req dns.zone)" ;;
@@ -77,8 +94,6 @@ esac
 # present when models.<role>.model is set, here and in the chart alike.
 role_present() { [ -n "$(site_get "models.$1.model")" ]; }
 
-profile_dir="${PROFILE_DIR:-$here/../../profiles}"
-
 # Memory is optional. A tenant whose profile turns memory on gets the cloud's
 # answer: where its documents are, or memory turned off when the site gives
 # none (the chart then renders no ingest CronJob).
@@ -87,10 +102,6 @@ if [ -f "$profile_dir/$tenant.yaml" ] && [ "$(yq e '.memory.enabled' "$profile_d
   memory="$(cloud_memory_values "$tenant")"
 fi
 
-profile_files=()
-for p in "$profile_dir/common.yaml" "$profile_dir/$tenant.yaml"; do
-  if [ -f "$p" ]; then profile_files+=("$p"); fi
-done
 refs=""
 if [ "${#profile_files[@]}" -gt 0 ]; then
   refs="$(yq ea '.. | select(tag == "!!str")' "${profile_files[@]}" | sort -u)"
@@ -133,9 +144,7 @@ if [ "$tenant" = larkmere-mutual ] && site_has guardrail; then
   guard_key="$(site_req guardrail.key)"
 fi
 
-# The Postgres subnet, the one private range an isolated workspace may send to.
-# Optional here; the chart refuses to isolate a workspace without it.
-pg_cidr="$(site_get postgres.cidr)"
+# The owner groups, and the Postgres subnet when the workspace is isolated.
 ws_expr='.workspace.roleBindings = [{"groups": load(strenv(SITE)).ownerGroups, "role": "owner"}]'
 if [ -n "$pg_cidr" ]; then ws_expr="$ws_expr | .workspace.postgresCIDR = strenv(PG_CIDR)"; fi
 PG_CIDR="$pg_cidr" yq e -n "$ws_expr"

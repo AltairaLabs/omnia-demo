@@ -112,6 +112,35 @@ func TestSiteValuesMissingFieldNamesIt(t *testing.T) {
 	}
 }
 
+// Isolation is on by default (charts/omnia-demo/values.yaml), and the chart
+// refuses an isolated workspace without postgres.cidr. site-values.sh says so
+// first, before any hook runs, so demos.sh stops before its first write.
+func TestSiteValuesPostgresCIDRRequiredWhenIsolated(t *testing.T) {
+	for _, tenant := range []string{"larkmere-mutual", "halvern-research"} {
+		log, out, err := siteValues(t, `del(.postgres)`, tenant)
+		if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "site.yaml: postgres.cidr is required") ||
+			strings.Contains(out, "roleBindings") {
+			t.Errorf("%s: want exit 1 naming postgres.cidr, got %v %q", tenant, err, out)
+		}
+		if len(log) != 0 {
+			t.Errorf("%s: nothing runs before the check: %v", tenant, log)
+		}
+	}
+	if out := mustSiteValues(t, "larkmere-mutual"); !strings.Contains(out, "postgresCIDR: 10.0.4.0/28") {
+		t.Errorf("postgres.cidr not wired:\n%s", out)
+	}
+}
+
+// A tenant whose profile turns isolation off does not need the subnet.
+func TestSiteValuesPostgresCIDROptionalWhenNotIsolated(t *testing.T) {
+	_, out, err := scripttest.Run(t, inTree(`del(.postgres)`,
+		`p="$(mktemp -d)"; cp ../../profiles/*.yaml "$p/"; printf 'workspace:\n  networkPolicy:\n    isolate: false\n' >> "$p/halvern-research.yaml"
+PROFILE_DIR="$p" bash ./site-values.sh halvern-research`), nil, nil)
+	if err != nil || strings.Contains(out, "postgresCIDR") {
+		t.Errorf("not isolated, no subnet needed: %v\n%s", err, out)
+	}
+}
+
 func TestSiteValuesNeedsCloudHooks(t *testing.T) {
 	_, out, err := scripttest.Run(t, `export SITE="$PWD/testdata/site-min.yaml"; bash ./site-values.sh halvern-research`, nil, nil)
 	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "cloud other has no deploy/other/hooks.sh") || strings.Contains(out, "roleBindings") {

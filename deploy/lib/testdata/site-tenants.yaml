@@ -17,6 +17,8 @@ gateway:
   namespace: omnia
   sectionName: https
 dashboardHost: dashboard.demo.example.com
+postgres:
+  cidr: 10.0.4.0/28
 ownerGroups:
   - 00000000-0000-0000-0000-000000000001
 poppy:
