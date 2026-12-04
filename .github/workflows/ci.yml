@@ -26,8 +26,12 @@ jobs:
           echo "a2c097180dd884a8d50c956ee16a9cec070f30a7947cf4ebf87d5f36213e9ed7  $HOME/bin/yq" | sha256sum -c -
           chmod +x "$HOME/bin/yq"
           echo "$HOME/bin" >> "$GITHUB_PATH"
-      # deploy/azure's chart tests run `helm template`.
+      # deploy/azure's chart tests run `helm template` and compare it with
+      # committed golden renders; helm's output spacing varies by release, so
+      # the version is the one the goldens were rendered with.
       - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
       - run: go test ./demos/... ./services/... ./deploy/...
       - run: go vet ./demos/... ./services/... ./deploy/...
       - run: go mod tidy
