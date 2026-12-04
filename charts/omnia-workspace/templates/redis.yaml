@@ -2,7 +2,8 @@
 {{- $ns := required "name is required (the workspace and its namespace)" .Values.name }}
 {{- $r := .Values.redis }}
 {{- /* The password is generated once and kept: an upgrade that rotated it
-       would leave running pods holding the old one. */}}
+       would leave running pods holding the old one. lookup finds it only
+       when the person running helm may read Secrets in the namespace. */}}
 {{- $password := randAlphaNum 32 }}
 {{- with lookup "v1" "Secret" $ns "workspace-redis" }}
 {{- $password = index .data "password" | b64dec }}
@@ -11,14 +12,19 @@
 # memory-api, referral-api) and its agents' conversation context use it
 # (omnia-demo chart: services[].redis, context storeRef), never the shared
 # demo-redis in omnia, which serves Omnia's own components, holds no tenant's
-# data, and is closed to workspaces by omnia-azure's namespace policy. With a password, a pod that reaches it still can't
-# read it. No persistence: it is a cache and a hot store, rebuilt with the
-# cluster, so the password needn't outlive it either.
+# data, and should be closed to workspaces by the install's network policy.
+# With a password, a pod that reaches it still can't read it. No persistence:
+# it is a cache and a hot store. The Secret is kept when the release is
+# uninstalled or drops this template (resource-policy: keep): the
+# operator-managed pods hold the password and don't restart on its change, so
+# a new one would lock them out (WRONGPASS). The next install adopts it.
 apiVersion: v1
 kind: Secret
 metadata:
   name: workspace-redis
   namespace: {{ $ns }}
+  annotations:
+    helm.sh/resource-policy: keep
   labels:
     app.kubernetes.io/name: workspace-redis
     app.kubernetes.io/part-of: {{ .Chart.Name }}

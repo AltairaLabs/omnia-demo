@@ -23,6 +23,12 @@ func TestWorkspaceChartRedis(t *testing.T) {
 	if !strings.Contains(sec, "namespace: larkmere-mutual") {
 		t.Errorf("Secret not in the tenant namespace:\n%s", sec)
 	}
+	// Kept on uninstall: a release that drops the template, or an uninstall
+	// and reinstall, must not hand Redis a new password while the operator's
+	// pods still hold the old one (WRONGPASS).
+	if !strings.Contains(sec, "helm.sh/resource-policy: keep") {
+		t.Errorf("Secret must carry helm.sh/resource-policy: keep:\n%s", sec)
+	}
 	pw := redisPasswordRe.FindStringSubmatch(sec)
 	if pw == nil || len(pw[1]) != 32 {
 		t.Fatalf("want a 32-character password:\n%s", sec)

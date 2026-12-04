@@ -60,7 +60,12 @@ own container, never the account.
 
 In the cluster, `tenant` and `make demos` run `helm upgrade --install`,
 which creates namespaces and the chart's Workspace, ServiceAccounts, Roles and
-Jobs, so the context needs rights to do that and to read AgentRuntimes.
+Jobs, so the context needs rights to do that and to read AgentRuntimes. It
+also needs to read Secrets in the tenant namespaces: the chart keeps each
+workspace's Redis password by looking up its `workspace-redis` Secret, and
+without that right every upgrade generates a new password, which the
+running session-api, memory-api and privacy-api pods don't pick up
+(Redis answers them `WRONGPASS`).
 
 ## First install, in order
 
@@ -170,7 +175,7 @@ fixture site file, with no cluster.
   paced by the embedding deployment's rate limit (about 200 vectors a
   minute). Rerunning it resumes a change already under way.
 - **`make tenant-remove WS=<tenant>`** uninstalls the workspace release.
-  Its databases, volume content and identity stay.
+  Its databases, volume content, identity and `workspace-redis` Secret stay.
 - **`DRY_RUN=1`** before any target prints each write as `DRY_RUN: <command>`
   and runs none; reads still run.
 - Every step checks before it writes, so running again changes nothing.
