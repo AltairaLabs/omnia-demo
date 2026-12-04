@@ -49,20 +49,6 @@ spec:
     maxTokens: {{ $ct.provider.maxTokens }}
 {{- end }}
 {{- end }}
-{{- if $ct.referral.enabled }}
----
-# Where the held conversation lives (spec.context.storeRef reads key url).
-apiVersion: v1
-kind: Secret
-metadata:
-  name: claims-triage-context
-  namespace: {{ .Values.namespace }}
-  labels:
-    app.kubernetes.io/part-of: {{ .Chart.Name }}
-type: Opaque
-stringData:
-  url: {{ $ct.referral.redisURL | quote }}
-{{- end }}
 ---
 # The claims systems stub.
 #
@@ -171,12 +157,13 @@ spec:
         enabled: {{ $ct.referral.enabled }}
 {{- if $ct.referral.enabled }}
   # A held call is resumed later, by another request: the conversation has to
-  # be somewhere other than this pod's memory.
+  # be somewhere other than this pod's memory: the workspace's own Redis
+  # (storeRef reads key url).
   context:
     type: redis
     ttl: 24h
     storeRef:
-      name: claims-triage-context
+      name: {{ include "omnia-demo.redisSecret" . }}
 {{- end }}
   inputSchema:
     type: object

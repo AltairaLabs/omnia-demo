@@ -97,9 +97,45 @@ spec:
     {{- if and $.Values.claimsTriage.enabled $.Values.claimsTriage.referral.enabled (eq $s.name $.Values.workspace.serviceGroup) (not $s.referral) }}
     {{- $_ := set $s "referral" (dict) }}
     {{- end }}
+    {{- /* Every group uses the workspace's own Redis (values: redis), never
+           the operator default, the shared demo-redis. */}}
+    {{- if not $s.redis }}
+    {{- $_ := set $s "redis" (dict "existingSecret" (dict "name" (include "omnia-demo.redisSecret" $) "key" "url")) }}
+    {{- end }}
     {{- $services = append $services $s }}
     {{- end }}
     {{- toYaml $services | nindent 4 }}
+  {{- end }}
+  {{- $np := .Values.workspace.networkPolicy | default dict }}
+  {{- if $np.isolate }}
+  {{- $cidr := required "workspace.postgresCIDR is required with workspace.networkPolicy.isolate (site.yaml postgres.cidr): without it the workspace can't reach its databases" .Values.workspace.postgresCIDR }}
+  # Isolation (Omnia #940); values: workspace.networkPolicy.
+  networkPolicy:
+    isolate: true
+    {{- with $np.allowFrom }}
+    allowFrom:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    allowTo:
+      # session-api, memory-api and privacy-api to the Postgres server, in its
+      # own subnet: isolation's internet rule excludes private ranges.
+      - peers:
+          - ipBlock:
+              cidr: {{ $cidr }}
+        ports:
+          - port: 5432
+            protocol: TCP
+      # The workspace's ambient waypoint fetching its config (xDS) from istiod.
+      - peers:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: istio-system
+        ports:
+          - port: 15012
+            protocol: TCP
+      {{- with $np.allowTo }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
   {{- end }}
   {{- with .Values.workspace.storage }}
   storage:

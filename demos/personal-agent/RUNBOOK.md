@@ -233,9 +233,10 @@ public address, as it would fetch Muse's.
 - **The model never holds a key.** The personal-agent service signs and
   keeps Ellen's User IDs. The model sees conversation ids, company names and
   messages.
-- **The caveat to own:** its store is the demo's shared Redis, which has no
-  authentication and which the companies' agents also use. A real Personal
-  Agent keeps its store inside its vendor. Its keys are a cluster Secret, not
+- **The caveat to own:** its store is a Redis in its own workspace, on the
+  same cluster as the Companies (password-protected, and the workspace is
+  isolated from theirs). A real Personal Agent keeps its store inside its
+  vendor. Its keys are a cluster Secret, not
   an HSM, and it has one user.
 - **The company agents treat it like any Personal Agent.** Their prompts say
   nothing about this assistant.
@@ -467,14 +468,15 @@ Between takes, close the conversations and clear the assistant's store.
    earlier conversations. That is why the reset relies on step 2. Skip this
    step if you are about to clear the store; the companies' sides then
    expire with their context (24 hours).
-2. **Clear the assistant's keys in the shared Redis** (`pa:*`: its
-   conversations, events and User IDs):
+2. **Clear the assistant's keys in its workspace's Redis** (`pa:*`: its
+   conversations, events and User IDs; `redis-cli` in the pod reads the
+   password from `REDISCLI_AUTH`):
    ```bash
-   kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n omnia exec deploy/demo-redis -- sh -c "redis-cli --scan --pattern 'pa:*' | xargs -r redis-cli del"
+   kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n ellens-assistant exec deploy/workspace-redis -- sh -c "redis-cli --scan --pattern 'pa:*' | xargs -r redis-cli del"
    ```
    Clearing the User IDs is safe: the assistant makes new ones, and each
-   company then sees a new User. It leaves the companies' own keys
-   (`omnia:poppy:*`) alone.
+   company then sees a new User. The companies' own keys are in their own
+   workspaces' Redis, untouched.
 3. **Restart personal-agent**, so no Reader is still following a conversation
    you deleted, and the page starts empty:
    ```bash
@@ -491,8 +493,9 @@ Between takes, close the conversations and clear the assistant's store.
 
 Reset Larkmere's guidance only if you changed it (`make memory` restores the
 repo's documents and removes what `hack/publish-document.sh` added, as in
-Setup). Redis here is not persistent: if `demo-redis` itself restarts, every
-`pa:*` key goes with it, and the strip starts empty.
+Setup). Redis here is not persistent: if `workspace-redis` in
+`ellens-assistant` restarts, every `pa:*` key goes with it, and the strip
+starts empty.
 
 ## Troubleshooting
 
@@ -542,15 +545,15 @@ nothing.
   - Also check `PoppyFacade` on the agent: `PoppyCompanyNotFound` (the
     Workspace doesn't define the Company the facade names),
     `PoppyNoPersonalAgents` (empty allowlist) or `PoppyEgressRestricted`.
-    A facade answers `not_served` when it has no Redis context store;
-    `poppy.agent.redisURL` feeds it. The facade's log line
+    A facade answers `not_served` when it has no Redis context store; it is
+    the workspace's `workspace-redis` Secret (`redis.secretName`). The facade's log line
     `poppy listener refusing conversations` gives the reason.
 - **The page is empty after a reload**, or "Talk to them yourself" fails.
   The page reads `/api/conversations` from personal-agent. Check the pods
   are up (`get pods -n ellens-assistant`), and that `assistant-page` carries
   the label `app.kubernetes.io/component: assistant-page` (personal-agent's
   NetworkPolicy admits the page by it). If the page loads but the store
-  really is empty, the Redis keys were cleared or `demo-redis` restarted:
+  really is empty, the Redis keys were cleared or `workspace-redis` restarted:
   start a new take. If `curl` of `/api/conversations` from inside
   `ellens-assistant` answers but the page shows nothing, hard-reload; the
   page's update stream may have dropped.

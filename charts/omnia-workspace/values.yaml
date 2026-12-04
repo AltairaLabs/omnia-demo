@@ -129,3 +129,16 @@ contentVolume: {}
 identity:
   clientId: ""
   tenantId: ""
+
+# The workspace's own Redis (templates/redis.yaml): Secret workspace-redis
+# (keys password, url), Service and Deployment of that name in the workspace
+# namespace. The password is generated once and kept across upgrades.
+redis:
+  enabled: true
+  image: redis:7.4-alpine
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi

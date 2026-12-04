@@ -134,14 +134,13 @@ Add a row when you add a stand-in.
     shows both sides of a conversation. The protocol itself runs over public
     HTTPS: the Companies fetch its documents from its public host, and it
     reaches them at theirs.
-  - **Its store is the demo's shared Redis.** Ellen's User IDs and
-    conversation records (keys `pa:*`) live in `demo-redis.omnia`, which has
-    no authentication and which the Companies' agents also use for their
-    conversation context. Any pod that can reach that Redis can read or alter
-    them: learn Ellen's pairwise User IDs at each Company, or rewrite what the
-    assistant reads back as a Company's reply. A real Personal Agent's store
-    is its own, inside its vendor. Don't put anything there that the demo
-    would be harmed by another tenant reading.
+  - **Its store is its workspace's Redis.** Ellen's User IDs and
+    conversation records (keys `pa:*`) live in `workspace-redis` in
+    `ellens-assistant`, with a password, and the workspace is
+    network-isolated, so another tenant's pods can't reach it. The Companies
+    keep their conversation context in their own workspaces' Redis. Anyone
+    who can read Secrets in `ellens-assistant` can read the store. A real
+    Personal Agent's store is its own, inside its vendor.
   - **Its keys are a cluster Secret** (`personal-agent-identity`, made once
     by `hack/personal-agent-keys.sh`), not an HSM. Replacing them changes the
     agent's identity under every Company.
@@ -167,11 +166,11 @@ Add a row when you add a stand-in.
     verified user. It forwards only `/api/conversations`, `/api/updates` and
     `/api/direct` to personal-agent, never `/tools/*`, and nothing of the
     browser's cookie, Authorization or identity headers.
-  - **Sign-in tokens are sealed in the shared Redis under a key from a
+  - **Sign-in tokens are sealed in that Redis under a key from a
     Secret** (`personal-agent-token-key`, made once by
     `hack/personal-agent-keys.sh`, AES-256-GCM, bound to the Company and User
-    ID they belong to). The Redis is the one above, so anyone who can read it
-    sees only sealed blobs. Anyone who can read the Secret can open them.
+    ID they belong to). Anyone who can read the Redis sees only sealed
+    blobs. Anyone who can read the Secret can open them.
     Replacing the key (`--force`) leaves every stored sign-in unreadable, and
     Ellen signs in again. A real Personal Agent keeps its tokens in its own
     store or an HSM.

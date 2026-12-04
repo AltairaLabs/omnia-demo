@@ -29,6 +29,27 @@ metadata:
   name: workspace-larkmere-mutual-secrets
   namespace: omnia
 ---
+# Source: omnia-workspace/templates/redis.yaml
+# The workspace's own Redis. The Workspace's service groups (session-api,
+# memory-api, referral-api) and its agents' conversation context use it
+# (omnia-demo chart: services[].redis, context storeRef), never the shared
+# demo-redis in omnia, which serves Omnia's own components, holds no tenant's
+# data, and is closed to workspaces by omnia-azure's namespace policy. With a password, a pod that reaches it still can't
+# read it. No persistence: it is a cache and a hot store, rebuilt with the
+# cluster, so the password needn't outlive it either.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: workspace-redis
+  namespace: larkmere-mutual
+  labels:
+    app.kubernetes.io/name: workspace-redis
+    app.kubernetes.io/part-of: omnia-workspace
+type: Opaque
+stringData:
+  password: "<generated>"
+  url: "redis://:<generated>@workspace-redis.larkmere-mutual.svc.cluster.local:6379"
+---
 # Source: omnia-workspace/templates/workspace.yaml
 # What this workspace offers whoever installs into it; demos pick Providers by
 # name. cloudIdentity is the cloud block of the Workspace's cloud identity
@@ -62,6 +83,7 @@ data:
   sessionSecret: omnia-postgres
   memorySecret: omnia-postgres-memory
   privacySecret: omnia-postgres-privacy
+  redisSecret: workspace-redis
   storageClass: "azurefile-nfs"
 ---
 # Source: omnia-workspace/templates/workspace.yaml
@@ -142,6 +164,97 @@ subjects:
   - kind: ServiceAccount
     name: workspace-larkmere-mutual-secrets
     namespace: omnia
+---
+# Source: omnia-workspace/templates/redis.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: workspace-redis
+  namespace: larkmere-mutual
+  labels:
+    app.kubernetes.io/name: workspace-redis
+    app.kubernetes.io/part-of: omnia-workspace
+spec:
+  selector:
+    app.kubernetes.io/name: workspace-redis
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: redis
+---
+# Source: omnia-workspace/templates/redis.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: workspace-redis
+  namespace: larkmere-mutual
+  labels:
+    app.kubernetes.io/name: workspace-redis
+    app.kubernetes.io/part-of: omnia-workspace
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: workspace-redis
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: workspace-redis
+      annotations:
+        # Restart Redis if the password ever changes.
+        checksum/password: <generated>
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: redis
+          image: "redis:7.4-alpine"
+          # Kubernetes expands $(REDIS_PASSWORD) from the env; the pod spec
+          # holds only the reference.
+          args: ["--requirepass", "$(REDIS_PASSWORD)", "--save", "", "--appendonly", "no"]
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: workspace-redis
+                  key: password
+            # redis-cli (the probe) reads the password from here.
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: workspace-redis
+                  key: password
+          ports:
+            - name: redis
+              containerPort: 6379
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            periodSeconds: 5
+          resources:
+            limits:
+              memory: 128Mi
+            requests:
+              cpu: 10m
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        # Redis's working directory; nothing is saved to it (--save "").
+        - name: data
+          emptyDir:
+            sizeLimit: 64Mi
 ---
 # Source: omnia-workspace/templates/workspace.yaml
 apiVersion: omnia.altairalabs.ai/v1alpha1

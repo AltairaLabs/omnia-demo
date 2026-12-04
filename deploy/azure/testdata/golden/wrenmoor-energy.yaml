@@ -31,21 +31,6 @@ metadata:
     azure.workload.identity/tenant-id: lint
 automountServiceAccountToken: false
 ---
-# Source: omnia-demo/templates/poppy-company-agent.yaml
-# Where the agent's conversation context lives (spec.context.storeRef reads key
-# url). A poppy facade requires Redis: the in-memory store belongs to one
-# runtime process, and a Personal Agent's reads can reach any replica.
-apiVersion: v1
-kind: Secret
-metadata:
-  name: wrenmoor-outages-context
-  namespace: wrenmoor-energy
-  labels:
-    app.kubernetes.io/part-of: omnia-demo
-type: Opaque
-stringData:
-  url: "redis://demo-redis.omnia.svc.cluster.local:6379"
----
 # Source: omnia-demo/templates/workspace.yaml
 # Where the Connection's Key Vault key lives. Workload identity supplies the
 # credential, so this holds the vault's address only, no secret.
@@ -2037,11 +2022,14 @@ spec:
       expose:
         enabled: true
         host: "wrenmoor.demo.example.com"
+  # The conversation context, in the workspace's own Redis (storeRef reads
+  # key url). A poppy facade requires Redis: the in-memory store belongs to
+  # one runtime process, and a Personal Agent's reads can reach any replica.
   context:
     type: redis
     ttl: 24h
     storeRef:
-      name: wrenmoor-outages-context
+      name: workspace-redis
   runtime:
     replicas: 1
   providers:
@@ -3184,10 +3172,47 @@ spec:
           name: embedding
       mode: managed
       name: default
+      redis:
+        existingSecret:
+          key: url
+          name: workspace-redis
       session:
         database:
           secretRef:
             name: omnia-postgres
+  # Isolation (Omnia #940); values: workspace.networkPolicy.
+  networkPolicy:
+    isolate: true
+    allowFrom:
+      - peers:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: halvern-partners
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: demo-catalogue
+        ports:
+        - port: 8080
+          protocol: TCP
+        - port: 15008
+          protocol: TCP
+    allowTo:
+      # session-api, memory-api and privacy-api to the Postgres server, in its
+      # own subnet: isolation's internet rule excludes private ranges.
+      - peers:
+          - ipBlock:
+              cidr: 10.9.4.0/28
+        ports:
+          - port: 5432
+            protocol: TCP
+      # The workspace's ambient waypoint fetching its config (xDS) from istiod.
+      - peers:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: istio-system
+        ports:
+          - port: 15012
+            protocol: TCP
   storage:
     enabled: true
     storageClass: omnia-nfs-static

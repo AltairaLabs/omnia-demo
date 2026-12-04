@@ -427,9 +427,8 @@ spec:
 #     HTTPS: the Companies' facades fetch agent.json and jwks.json from
 #     https://assistant.demo.example.com, and the service reaches the Companies at their own
 #     domains. But its store (Ellen's User IDs and conversations, keys pa:*)
-#     is redisURL, by default the demo's shared, unauthenticated Redis that
-#     the Companies' agents also use: any pod that reaches it can read or
-#     alter them. Its keys are in a cluster Secret (personal-agent-identity),
+#     is the workspace's own Redis (password-protected, reachable only from
+#     this tenant's namespace and Omnia's). Its keys are in a cluster Secret (personal-agent-identity),
 #     not an HSM, and it has one user, Ellen Whitcomb.
 #
 # ONE replica: each open conversation has a background Reader in this
@@ -476,10 +475,18 @@ spec:
             - "larkmere.demo.example.com,wrenmoor.demo.example.com"
             - --identity-dir
             - /var/run/personal-agent/identity
+            # Kubernetes expands $(REDIS_URL) from the env below.
             - --redis-url
-            - "redis://demo-redis.omnia.svc.cluster.local:6379"
+            - $(REDIS_URL)
             - --token-key-file
             - /var/run/personal-agent/token/token.key
+          env:
+            # The workspace's own Redis (values: redis.secretName).
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: workspace-redis
+                  key: url
           ports:
             - name: http
               containerPort: 8080
@@ -827,10 +834,47 @@ spec:
           name: embedding
       mode: managed
       name: default
+      redis:
+        existingSecret:
+          key: url
+          name: workspace-redis
       session:
         database:
           secretRef:
             name: omnia-postgres
+  # Isolation (Omnia #940); values: workspace.networkPolicy.
+  networkPolicy:
+    isolate: true
+    allowFrom:
+      - peers:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: halvern-partners
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: demo-catalogue
+        ports:
+        - port: 8080
+          protocol: TCP
+        - port: 15008
+          protocol: TCP
+    allowTo:
+      # session-api, memory-api and privacy-api to the Postgres server, in its
+      # own subnet: isolation's internet rule excludes private ranges.
+      - peers:
+          - ipBlock:
+              cidr: 10.9.4.0/28
+        ports:
+          - port: 5432
+            protocol: TCP
+      # The workspace's ambient waypoint fetching its config (xDS) from istiod.
+      - peers:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: istio-system
+        ports:
+          - port: 15012
+            protocol: TCP
   storage:
     enabled: true
     storageClass: omnia-nfs-static

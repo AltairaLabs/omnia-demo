@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -100,7 +101,21 @@ func workspaceRender(t *testing.T, root, tenant string) string {
 	if err != nil {
 		t.Fatalf("helm template workspace-%s: %v\n%s", tenant, err, out)
 	}
-	return string(out)
+	return maskRedisPassword(string(out))
+}
+
+// The chart generates the workspace Redis password on first install (it keeps
+// the live one through lookup), so a render carries a fresh one every time.
+var (
+	redisPasswordRE = regexp.MustCompile(`(password: )"[A-Za-z0-9]+"`)
+	redisURLRE      = regexp.MustCompile(`redis://:[A-Za-z0-9]+@`)
+	redisSumRE      = regexp.MustCompile(`(checksum/password: )[0-9a-f]+`)
+)
+
+func maskRedisPassword(s string) string {
+	s = redisPasswordRE.ReplaceAllString(s, `${1}"<generated>"`)
+	s = redisURLRE.ReplaceAllString(s, "redis://:<generated>@")
+	return redisSumRE.ReplaceAllString(s, "${1}<generated>")
 }
 
 // TestRenderedTenantsGolden holds every tenant's render, and its workspace

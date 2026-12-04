@@ -293,10 +293,34 @@ spec:
           name: embedding
       mode: managed
       name: default
+      redis:
+        existingSecret:
+          key: url
+          name: workspace-redis
       session:
         database:
           secretRef:
             name: omnia-postgres
+  # Isolation (Omnia #940); values: workspace.networkPolicy.
+  networkPolicy:
+    isolate: true
+    allowTo:
+      # session-api, memory-api and privacy-api to the Postgres server, in its
+      # own subnet: isolation's internet rule excludes private ranges.
+      - peers:
+          - ipBlock:
+              cidr: 10.9.4.0/28
+        ports:
+          - port: 5432
+            protocol: TCP
+      # The workspace's ambient waypoint fetching its config (xDS) from istiod.
+      - peers:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: istio-system
+        ports:
+          - port: 15012
+            protocol: TCP
   storage:
     enabled: true
     storageClass: omnia-nfs-static

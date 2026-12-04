@@ -5,6 +5,40 @@
 workspace:
   displayName: Halvern Partners
   description: Legaltech systems integrator. Builds, evaluates and hands over legal agents for law firms and in-house legal teams.
+  # Isolation stops this namespace's egress to other tenants. The catalogue
+  # (below) proxies to a site in each of these three, on the site's port, or
+  # as HBONE on 15008 to their waypoints. Each of them admits only the
+  # catalogue pod (their networkPolicy.allowFrom), so other pods here gain
+  # nothing from these rules.
+  networkPolicy:
+    allowTo:
+      - peers:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: larkmere-mutual
+        ports:
+          - port: 8080
+            protocol: TCP
+          - port: 15008
+            protocol: TCP
+      - peers:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: wrenmoor-energy
+        ports:
+          - port: 8080
+            protocol: TCP
+          - port: 15008
+            protocol: TCP
+      - peers:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: ellens-assistant
+        ports:
+          - port: 8080
+            protocol: TCP
+          - port: 15008
+            protocol: TCP
 
 # The public website, the Practice Desk and the design-system reference.
 halvernSite: { enabled: true }

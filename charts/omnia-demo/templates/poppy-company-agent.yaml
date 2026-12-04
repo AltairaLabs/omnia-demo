@@ -15,20 +15,6 @@
 {{- fail "poppy.agent.company=larkmere needs claimsTriage.enabled: its account tools are on the claims-systems stub" }}
 {{- end }}
 ---
-# Where the agent's conversation context lives (spec.context.storeRef reads key
-# url). A poppy facade requires Redis: the in-memory store belongs to one
-# runtime process, and a Personal Agent's reads can reach any replica.
-apiVersion: v1
-kind: Secret
-metadata:
-  name: {{ $name }}-context
-  namespace: {{ $ns }}
-  labels:
-    app.kubernetes.io/part-of: {{ .Chart.Name }}
-type: Opaque
-stringData:
-  url: {{ required "poppy.agent.redisURL" $a.redisURL | quote }}
----
 apiVersion: omnia.altairalabs.ai/v1alpha1
 kind: PromptPack
 metadata:
@@ -111,11 +97,14 @@ spec:
       expose:
         enabled: true
         host: {{ required "poppy.domain" .Values.poppy.domain | quote }}
+  # The conversation context, in the workspace's own Redis (storeRef reads
+  # key url). A poppy facade requires Redis: the in-memory store belongs to
+  # one runtime process, and a Personal Agent's reads can reach any replica.
   context:
     type: redis
     ttl: 24h
     storeRef:
-      name: {{ $name }}-context
+      name: {{ include "omnia-demo.redisSecret" . }}
 {{- if and (eq $a.company "larkmere") .Values.memory.enabled }}
   # The society's guidance for members, from institutional memory (the
   # memory-ingestion connector loads it), retrieved into the prompt's

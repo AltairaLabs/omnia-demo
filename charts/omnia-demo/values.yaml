@@ -25,6 +25,21 @@ workspace:
   # Passed through as spec.services, e.g. a managed group with session and
   # memory database Secrets and memory.providerRef (an embedding Provider).
   services: []
+  # Network isolation (spec.networkPolicy, Omnia #940). With isolate, the
+  # workspace's pods accept traffic only from their own namespace, Omnia's and
+  # allowFrom, and send it to DNS, their namespace, Omnia's, the internet
+  # (private ranges excluded) and allowTo. The chart adds two allowTo rules
+  # itself: Postgres (postgresCIDR, port 5432) and istiod (15012, the
+  # waypoint's config). A flow that breaks gets its own rule, naming it;
+  # never isolate: false or a wider range.
+  networkPolicy:
+    isolate: true
+    allowFrom: []
+    allowTo: []
+  # The Postgres server's subnet, which isolation must let the workspace's
+  # session-api, memory-api and privacy-api reach. Set by site-values.sh from
+  # site.yaml postgres.cidr; required while isolate is on.
+  postgresCIDR: ""
   storage: {}
   privacy: {}
   costControls: {}
@@ -502,6 +517,14 @@ piiChat:
 #
 # Requires Omnia Enterprise CRDs for the runtime and policy.
 # ---------------------------------------------------------------------------
+# The workspace's own Redis Secret (keys url, password), made by the
+# omnia-workspace chart (workspace-redis). The Workspace's service groups and
+# every agent's Redis context and the personal agent use it. Never the shared
+# demo-redis in Omnia's namespace: it holds no tenant's data, and Omnia's
+# namespace policy closes it to workspaces.
+redis:
+  secretName: workspace-redis
+
 claimsTriage:
   # -- A Provider in the namespace for this demo alone. Wins over
   # llm.providerRef; use it for a demo that needs its own tuning (output
@@ -534,9 +557,6 @@ claimsTriage:
     approverServiceAccounts: []
     # -- How long a held settlement waits before it expires unapproved.
     expiresAfter: 24h
-    # -- Redis for the held conversation, as a redis:// URL. The demo's shared
-    # Redis in the omnia namespace.
-    redisURL: redis://demo-redis.omnia.svc.cluster.local:6379
 
   # The claims system stub. Same image and same Go binary as the mortgage
   # stubs: it serves /claim, /claim-settle, /claim-refer and the policy's
@@ -1007,10 +1027,6 @@ poppy:
     # -- A Provider in the namespace for this agent alone. Wins over
     # llm.providerRef; one of the two is required.
     providerRef: ""
-    # -- Redis for the conversation context, as a redis:// URL. A poppy facade
-    # requires a Redis context store: PAP reads can reach any replica. The
-    # demo's shared Redis in the omnia namespace.
-    redisURL: redis://demo-redis.omnia.svc.cluster.local:6379
   # Company sign-in (PAP §3.2, §4): the Company's OAuth issuer, the scopes it
   # offers Personal Agents, and the Company Agent's account tools, which call
   # the Company's API as the signed-in customer with a token exchanged for that
@@ -1102,7 +1118,7 @@ poppy:
 #   - the assistant agent (AgentRuntime `assistant`, websocket facade), whose
 #     five tools are the service's /tools/* routes, reached in-cluster.
 # Before installing, create both Secrets, identitySecret and tokenKeySecret:
-# hack/personal-agent-keys.sh. With redisURL set the Deployment mounts both, so
+# hack/personal-agent-keys.sh. With redis on the Deployment mounts both, so
 # on an existing cluster that has only the identity Secret, run the script
 # again before upgrading (it creates whichever is missing).
 personalAgent:
@@ -1120,10 +1136,10 @@ personalAgent:
   # -- The domains Ellen has accounts at (--known-companies). Keep in step
   # with the assistant's prompt (demos/personal-agent/arena).
   knownCompanies: []
-  # -- Redis for User IDs, conversations and events (keys prefixed pa:).
-  # Empty keeps them in memory, lost on restart. The demo's shared Redis in
-  # the omnia namespace.
-  redisURL: redis://demo-redis.omnia.svc.cluster.local:6379
+  # -- Keep User IDs, conversations and events (keys prefixed pa:) in the
+  # workspace's Redis (redis.secretName). false keeps them in memory, lost on
+  # restart.
+  redis: true
   # -- The Secret holding es256.pem and ps384.pem (PKCS#8), made by
   # hack/personal-agent-keys.sh. Never made by the chart.
   identitySecret: personal-agent-identity

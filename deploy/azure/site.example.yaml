@@ -117,6 +117,10 @@ postgres:
   host: example-pg.postgres.database.azure.com
   # Admin login used to create databases and roles.
   adminLogin: pgadmin
+  # The server's subnet (a delegated subnet for Flexible Server). Each tenant
+  # workspace is network-isolated, and this is the one private range it may
+  # send to (port 5432). omnia-azure: `make outputs` gives it as postgres.cidr.
+  cidr: 10.50.4.0/28
   # Admin password: either an External Secrets store and key ...
   adminPassword:
     externalSecret:

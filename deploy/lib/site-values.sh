@@ -133,7 +133,12 @@ if [ "$tenant" = larkmere-mutual ] && site_has guardrail; then
   guard_key="$(site_req guardrail.key)"
 fi
 
-yq e -n '.workspace.roleBindings = [{"groups": load(strenv(SITE)).ownerGroups, "role": "owner"}]'
+# The Postgres subnet, the one private range an isolated workspace may send to.
+# Optional here; the chart refuses to isolate a workspace without it.
+pg_cidr="$(site_get postgres.cidr)"
+ws_expr='.workspace.roleBindings = [{"groups": load(strenv(SITE)).ownerGroups, "role": "owner"}]'
+if [ -n "$pg_cidr" ]; then ws_expr="$ws_expr | .workspace.postgresCIDR = strenv(PG_CIDR)"; fi
+PG_CIDR="$pg_cidr" yq e -n "$ws_expr"
 
 if [ "$card_off" = 1 ]; then
   echo "card line: off for $tenant (site.yaml has no models.realtime)" >&2

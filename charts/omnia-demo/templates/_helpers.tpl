@@ -220,3 +220,11 @@ namespace: {{ .Values.poppy.gatewayNamespace }}
 sectionName: {{ . }}
 {{- end }}
 {{- end -}}
+
+{{/*
+The workspace's own Redis Secret (keys url, password). Required: without it
+a service group or agent would fall back to the shared demo-redis.
+*/}}
+{{- define "omnia-demo.redisSecret" -}}
+{{- required "redis.secretName is required: the workspace's own Redis Secret (workspace-redis, made by the omnia-workspace chart), never the shared demo-redis" .Values.redis.secretName -}}
+{{- end }}

@@ -106,6 +106,9 @@ data:
   sessionSecret: omnia-postgres
   memorySecret: omnia-postgres-memory
   privacySecret: omnia-postgres-privacy
+  {{- if .Values.redis.enabled }}
+  redisSecret: workspace-redis
+  {{- end }}
   {{- if $nfs }}
   storageClass: {{ $nfsClass | quote }}
   {{- end }}
