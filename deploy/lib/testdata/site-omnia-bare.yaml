@@ -1,0 +1,11 @@
+cloud: other
+kubeContext: kind-demo
+dns:
+  zone: demo.example.com
+gateway:
+  name: omnia-external
+  namespace: omnia
+  sectionName: https
+dashboardHost: dashboard.demo.example.com
+omnia:
+  valuesRoot: ""

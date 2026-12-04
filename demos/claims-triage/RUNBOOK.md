@@ -1,7 +1,7 @@
 # Claims triage: the £500 limit (demo 3)
 
 > Commands name the cluster as `"$KUBE_CONTEXT"`. Set it to your cluster's kube
-> context first (`aks.kubeContext` in `deploy/azure/site.yaml`).
+> context first (`kubeContext` in `deploy/site.yaml`).
 
 A claims assessor may settle up to £500 on its own. Above that, Larkmere's
 delegated authority schedule says a human approves. Claims triage is a function

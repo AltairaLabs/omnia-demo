@@ -10,10 +10,10 @@ set -euo pipefail
 #   hack/personal-agent-keys.sh           once
 #   hack/personal-agent-keys.sh --force   new keys
 #
-# The kube context is CONTEXT (or KUBE_CONTEXT) if set, else aks.kubeContext in
-# deploy/azure/site.yaml (SITE overrides the path).
+# The kube context is CONTEXT (or KUBE_CONTEXT) if set, else kubeContext in
+# deploy/site.yaml (SITE overrides the path).
 #
-# Order on a new install: make azure-tenant WS=ellens-assistant
+# Order on a new install: make tenant WS=ellens-assistant
 # (makes the namespace), then this script, then make demos. The Deployment
 # mounts both Secrets, so on an existing cluster that has only
 # personal-agent-identity, run this again before the next make demos: it
@@ -58,25 +58,25 @@ for arg in "$@"; do
   esac
 done
 
-SITE_FILE="${SITE:-deploy/azure/site.yaml}"
+SITE_FILE="${SITE:-deploy/site.yaml}"
 if [[ -z "${CONTEXT}" && -f "${SITE_FILE}" ]]; then
-  CONTEXT="$(yq e '.aks.kubeContext | select(. != null)' "${SITE_FILE}")"
+  CONTEXT="$(yq e '.kubeContext | select(. != null)' "${SITE_FILE}")"
 fi
 if [[ -z "${CONTEXT}" ]]; then
-  echo "no kube context: set CONTEXT, or aks.kubeContext in ${SITE_FILE}" >&2
+  echo "no kube context: set CONTEXT, or kubeContext in ${SITE_FILE}" >&2
   exit 2
 fi
 command -v openssl >/dev/null || { echo "openssl is required" >&2; exit 1; }
 
 kc() { kubectl --context "${CONTEXT}" "$@"; }
 
-# The namespace is made by `make azure-tenant WS=ellens-assistant`,
-# before this script and before `make demos` (profiles/azure/ellens-assistant.yaml).
+# The namespace is made by `make tenant WS=ellens-assistant`,
+# before this script and before `make demos` (profiles/ellens-assistant.yaml).
 # Assigned, not tested inline: set -e stops on a failed assignment, but not on
 # a failed substitution inside [[ ]].
 ns="$(kc get namespace "${NAMESPACE}" --ignore-not-found -o name)"
 if [[ -z "${ns}" ]]; then
-  echo "namespace ${NAMESPACE} does not exist on ${CONTEXT}: run make azure-tenant WS=${NAMESPACE} first" >&2
+  echo "namespace ${NAMESPACE} does not exist on ${CONTEXT}: run make tenant WS=${NAMESPACE} first" >&2
   exit 1
 fi
 

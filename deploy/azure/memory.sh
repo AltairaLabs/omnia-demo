@@ -7,9 +7,9 @@
 #   deploy/azure/memory.sh
 #
 # Which tenants get a container is read from the profiles in this repo
-# (profiles/azure/<tenant>.yaml, memory.enabled: true), never from the cluster.
+# (profiles/<tenant>.yaml, memory.enabled: true), never from the cluster.
 # Their documents are memory-documents/<tenant>/, subfolders included: a blob's
-# name is the file's path under that directory (member-guidance/x.md). A site.yaml without a `memory`
+# name is the file's path under that directory (member-guidance/x.md). A site.yaml without an `azure.memory`
 # block turns memory off: this script then does nothing.
 #
 # Access is Entra ID only (--auth-mode login). No account key, connection
@@ -20,24 +20,26 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# shellcheck source=lib.sh
-source "$here/lib.sh"
+# shellcheck source=../lib/lib.sh
+source "$here/../lib/lib.sh"
+# shellcheck source=az.sh
+source "$here/az.sh"
 
-profiles="${PROFILES_DIR:-$here/../../profiles/azure}"
+profiles="${PROFILES_DIR:-$here/../../profiles}"
 docs="${DOCS_DIR:-$here/../../memory-documents}"
 
-if ! site_has memory; then
-  echo "no memory block in site.yaml: nothing to do"
+if ! site_has azure.memory; then
+  echo "no azure.memory block in site.yaml: nothing to do"
   exit 0
 fi
 
 # Everything is read, and every required value resolved, before the first
 # write. These run at the top level (not inside $(...) functions) so that a
 # failure stops the script: bash clears errexit inside a command substitution.
-acct="$(site_req memory.storageAccount)"
-acct_rg="$(site_req memory.resourceGroup)"
-prefix="$(site_req identityNamePrefix)"
-id_rg="$(site_req identityResourceGroup)"
+acct="$(site_req azure.memory.storageAccount)"
+acct_rg="$(site_req azure.memory.resourceGroup)"
+prefix="$(site_req azure.identityNamePrefix)"
+id_rg="$(site_req azure.identityResourceGroup)"
 
 acct_id="$(azm storage account show -g "$acct_rg" -n "$acct" --query id -o tsv)"
 if [ -z "$acct_id" ]; then
@@ -205,11 +207,11 @@ for ((i = 0; i < ${#tenants[@]}; i++)); do
   if ! "${KUBECTL[@]}" -n "$t" get cronjob memory-ingest -o name >/dev/null 2>"$errf"; then
     err="$(cat "$errf")"
     if is_not_found "$err"; then
-      echo "memory-ingest is not installed in $t yet (make demos first, then re-run make azure-memory)"
+      echo "memory-ingest is not installed in $t yet (make demos first, then re-run make memory)"
       continue
     fi
     echo "looking up the memory-ingest CronJob in $t failed: $err" >&2
-    echo "the documents are uploaded; re-run make azure-memory once the cluster answers, to start ingest" >&2
+    echo "the documents are uploaded; re-run make memory once the cluster answers, to start ingest" >&2
     exit 1
   fi
   jobs="$("${KUBECTL[@]}" -n "$t" get jobs \
@@ -230,7 +232,7 @@ for ((i = 0; i < ${#tenants[@]}; i++)); do
   case "$granted" in
     *" $t "*)
       echo "$prefix-$t was just granted read access; that takes a few minutes to propagate." \
-        "Re-run make azure-memory then to start the first ingest run in $t"
+        "Re-run make memory then to start the first ingest run in $t"
       continue
       ;;
   esac

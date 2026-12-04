@@ -34,10 +34,9 @@ and the deploy. Nothing is replayed. Contracts and companies are fictional.
    make build-loop-reset
    ```
    It deletes the take's project (`contract-triage-<id>`), its dev agent and
-   packs, and the agent `contract-triage`, then prunes their federated
-   credentials (an identity holds at most 20, and each take adds two). The
-   `contract-triage-dryrun` and `-seed` fallbacks are kept. Verified
-   2026-11-13.
+   packs, and the agent `contract-triage`. The
+   `contract-triage-dryrun` and `-seed` fallbacks are kept. Unverified since the
+   reset changed (no per-agent pruning).
 3. Open the three contracts in `contracts/` ready to paste.
 4. Optional, before a take: `verify/` is a test of this demo, not part of it. Run
    `bash demos/build-loop/verify/check.sh` (the seed must miss the indemnity)
@@ -49,29 +48,24 @@ and the deploy. Nothing is replayed. Contracts and companies are fictional.
 - **New project, Generate with AI** is the builder. It asks three questions
   (what the agent does, which scenarios, tone), writes a brief, and **Build**
   writes and validates the kit in about 30 seconds. It bound the deploy to
-  `azure-foundry-gpt-4o` but gave the kit a **mock** provider for runs: a run
+  `llm-main` but gave the kit a **mock** provider for runs: a run
   tests the prompt only after **Import > Provider...** of a Foundry Provider
   (or ask the builder to run on the real provider).
-- **Every new agent needs a federated credential before it can call
-  Foundry.** The dev agent (named after the project and you) and a deployed
-  `contract-triage` each get a new service account, and AKS workload identity
-  refuses it ("an internal error occurred", `AADSTS700213` in the pod log)
-  until it is federated. Right after **Try it** shows the agent, and again
-  right after **Deploy**, run:
-  ```bash
-  make azure-identity WS=halvern-partners
-  ```
-  then wait about 30 seconds and start a **New session**. A stopgap: the
-  target federates only the agents that exist when it runs, and Azure has no
-  wildcard subject. The fix is upstream, Omnia #4052 (one cloud identity per
-  workspace for Provider calls, separate from each agent's own).
+- **A new agent needs no credential.** The dev agent (named after the project
+  and you) and a deployed `contract-triage` call the model through the
+  Workspace's cloud identity `models`, which `make demos` federated once for
+  the whole namespace. Start a **New session** as soon as **Try it** shows the
+  agent; there is nothing to run. If a new agent is refused the model, check
+  `kubectl --context <kubeContext> -n halvern-partners get agentruntime -o
+  jsonpath='{range .items[*]}{.metadata.name} {.status.cloudIdentities}{"\n"}{end}'`
+  shows `"mechanism":"omnia"` for it.
 - **The builder does not commit.** Its files sit in **Source control** as
   changes, and a Deploy of the uncommitted project fails at **Compile** with
   "no prompts found in registry": the snapshot is the empty initial commit.
   Commit the draft (everything except `out/`, which holds the builder's own
   validation runs) and **Sync** first. After that, Deploy went Snapshot,
   Compile, Publish, Agent ready (`... is running 1.0.1`), and the deployed
-  agent answered on Foundry once `workspace-identity` had federated it.
+  agent answered on Foundry with no further step: the Workspace cloud identity covers it.
 - **The builder's draft catches all three traps** (gpt-4o, deployed agent):
   Brightpost's indemnity, Fernside's 36-month renewal on 9 months' notice and
   Quillon's unilateral changes. So the flaw, the failing test and the fix
@@ -104,8 +98,8 @@ and **Sync**.
 
 **Fallback (the builder is slow or unusable):** create the project and add
 the files in `seed/` instead (`config.arena.yaml`, the prompt and one
-scenario), then Import > Provider... `azure-foundry-gpt-4o` (it writes
-`providers/halvern-partners-azure-foundry-gpt-4o.provider.yaml`, the file the
+scenario), then Import > Provider... `llm-main` (it writes
+`providers/halvern-partners-llm-main.provider.yaml`, the file the
 seed's config names). Commit and **Sync**.
 
 ### 2. Try it
@@ -184,8 +178,8 @@ Verified 2026-11-14 on Omnia main `6359a66ac480` (#4087, fixed by #4099):
 updating `contract-triage` from `1.0.1` left the pin at `1.0.1`, staged
 `1.0.2` as the candidate, brought up `contract-triage-canary` at 10%, and
 promoted to `1.0.2` after the last step.
-The canary runs as the agent's own service account, so it calls Foundry once
-`workspace-identity` has federated the deployed agent (Before the take). The
+The canary calls Foundry through the same Workspace cloud identity, so it needs
+no step of its own. The
 canary pods need room: on two nodes the autoscaler added a third first.
 
 ## Gotchas

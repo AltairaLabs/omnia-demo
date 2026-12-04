@@ -1,6 +1,5 @@
-# Docker build context (publish.yml, make images). No Dockerfile reads these.
+# Docker build context (publish.yml). No Dockerfile reads these.
 .git
 .github
 .claude
-.images.env
 **/.DS_Store

@@ -1,7 +1,7 @@
 # The member assistant: it remembers you, and keeps only what it should
 
 > Commands name the cluster as `"$KUBE_CONTEXT"`. Set it to your cluster's kube
-> context first (`aks.kubeContext` in `deploy/azure/site.yaml`).
+> context first (`kubeContext` in `deploy/site.yaml`).
 
 Larkmere Mutual's member assistant, in the signed-in member portal. Ellen is
 signed in, so the assistant knows who she is from the first turn and never
@@ -198,7 +198,7 @@ scope: the prompt is guidance, and the guardrail is the control.
    there with its allowed and disallowed topics.
 
 To turn it on: set `guardrail.enabled: true` in
-`profiles/azure/larkmere-mutual.yaml`, then run `make demos
+`profiles/larkmere-mutual.yaml`, then run `make demos
 TENANTS=larkmere-mutual`. The gateway key comes from the persistent Key Vault
 (`vercel-ai-gateway-api-key`) through an ExternalSecret.
 
@@ -323,7 +323,7 @@ The member assistant's voice twin: a realtime voice agent (`card-line`, from
 `charts/omnia-demo/templates/card-line.yaml`) behind the same portal edge,
 tools, ToolPolicy (`pii-chat-policy`) and privacy policy (`pii-chat-privacy`)
 as the chat. Live on Larkmere (`cardLine.enabled` in
-`profiles/azure/larkmere-mutual.yaml`); needs Omnia main `9f0b955` or later
+`profiles/larkmere-mutual.yaml`); needs Omnia main `9f0b955` or later
 (PromptKit #2690, Omnia #4125).
 
 **Place the call.** In the portal (forwarded as under Prerequisites), open

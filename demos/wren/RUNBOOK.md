@@ -1,7 +1,7 @@
 # Wren explains a bill (demo 1)
 
 > Commands name the cluster as `"$KUBE_CONTEXT"`. Set it to your cluster's kube
-> context first (`aks.kubeContext` in `deploy/azure/site.yaml`).
+> context first (`kubeContext` in `deploy/site.yaml`).
 
 Amira Saleem, signed in to Wrenmoor's customer portal, asks Wren why her bill
 went up. Wren reads her account through tools, the portal shows the receipts

@@ -28,6 +28,49 @@
 {{- end }}
 {{- end }}
 {{- $slug := replace "-" "_" $ws }}
+{{- /* Providers: one per model role the install offers, under fixed names. */}}
+{{- if ne (toString .Values.cloud) "azure" }}
+{{- fail (printf "cloud %s is not supported by this chart yet" (toString .Values.cloud)) }}
+{{- end }}
+{{- $roles := list "main" "long" "mini" "embedding" "realtime" "stt" "tts" }}
+{{- $voiceRoles := list "realtime" "stt" "tts" }}
+{{- $names := dict "main" "llm-main" "long" "llm-long" "mini" "llm-mini" "embedding" "embedding" "realtime" "voice-realtime" "stt" "voice-stt" "tts" "voice-tts" }}
+{{- $specRoles := dict "main" "llm" "long" "llm" "mini" "llm" "embedding" "embedding" "realtime" "llm" "stt" "stt" "tts" "tts" }}
+{{- $models := .Values.models | default dict }}
+{{- range $r, $_ := $models }}
+{{- if not (has $r $roles) }}
+{{- fail (printf "models.%s is not a model role (one of %s)" $r (join ", " $roles)) }}
+{{- end }}
+{{- end }}
+{{- /* No realtime model, no voice: stt and tts serve only voice agents. */}}
+{{- /* A role is present when models.<role>.model is set; site-values.sh uses the same test. */}}
+{{- $voice := not (empty (index $models "realtime" | default dict).model) }}
+{{- $providers := list }}
+{{- range $r := $roles }}
+{{- $m := index $models $r | default dict }}
+{{- if and $m.model (or $voice (not (has $r $voiceRoles))) }}
+{{- $d := index $.Values.roleDefaults $r | default dict }}
+{{- $acct := ternary $.Values.azure.voice $.Values.azure.foundry (has $r $voiceRoles) }}
+{{- $acctName := ternary "azure.voice" "azure.foundry" (has $r $voiceRoles) }}
+{{- $p := dict "role" $r "name" (index $names $r) "specRole" (index $specRoles $r) }}
+{{- $_ := set $p "model" $m.model }}
+{{- $_ := set $p "endpoint" (required (printf "%s.endpoint is required for models.%s" $acctName $r) $acct.endpoint) }}
+{{- $_ := set $p "region" (required (printf "%s.region is required for models.%s" $acctName $r) $acct.region) }}
+{{- $_ := set $p "capabilities" ($m.capabilities | default $d.capabilities) }}
+{{- $_ := set $p "defaults" (merge (deepCopy ($m.defaults | default dict)) ($d.defaults | default dict)) }}
+{{- $providers = append $providers $p }}
+{{- end }}
+{{- end }}
+{{- /* The content volume: native NFS scoped to this workspace's subtree. */}}
+{{- $nfs := (.Values.contentVolume | default dict).nfs }}
+{{- $nfsServer := "" }}{{- $nfsPath := "" }}{{- $nfsClass := "" }}{{- $nfsSize := "" }}{{- $rootClaim := "" }}
+{{- if $nfs }}
+{{- $nfsServer = required "contentVolume.nfs.server is required" $nfs.server }}
+{{- $nfsPath = printf "%s/%s/%s" (trimSuffix "/" (required "contentVolume.nfs.path is required" $nfs.path)) $ws $ws }}
+{{- $nfsClass = $nfs.storageClass | default "omnia-nfs-static" }}
+{{- $nfsSize = $nfs.size | default "100Gi" }}
+{{- $rootClaim = ternary $nfs.rootClaim "omnia-workspace-content-nfs" (hasKey $nfs "rootClaim") }}
+{{- end }}
 {{- $dbs := list (dict "secret" "omnia-postgres" "db" (printf "omnia_sessions_%s" $slug)) (dict "secret" "omnia-postgres-memory" "db" (printf "omnia_memory_%s" $slug)) (dict "secret" "omnia-postgres-privacy" "db" (printf "omnia_consent_%s" $slug)) }}
 apiVersion: v1
 kind: Namespace
@@ -38,26 +81,36 @@ metadata:
     omnia.altairalabs.ai/workspace: {{ $ws | quote }}
     omnia.altairalabs.ai/environment: {{ .Values.environment | quote }}
 ---
-# What this workspace offers whoever installs into it. A Workspace and its
-# agents set the identity annotations; demos pick Providers by name.
+# What this workspace offers whoever installs into it; demos pick Providers by
+# name. cloudIdentity is the cloud block of the Workspace's cloud identity
+# (spec.cloudIdentities[].azure). nativeIdentity is what a pod that keeps its
+# own workload identity carries (privacy-api, memory-ingest): the
+# ServiceAccount annotations and the pod labels.
+{{- $cloudIdentity := dict "azure" (dict "tenantID" (toString .Values.identity.tenantId) "clientID" (toString .Values.identity.clientId)) }}
+{{- $nativeIdentity := dict "serviceAccountAnnotations" (dict "azure.workload.identity/client-id" (toString .Values.identity.clientId) "azure.workload.identity/tenant-id" (toString .Values.identity.tenantId)) "podLabels" (dict "azure.workload.identity/use" "true") }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: omnia-workspace
   namespace: {{ $ws }}
 data:
-  workloadIdentityClientId: {{ .Values.identity.clientId | quote }}
-  workloadIdentityTenantId: {{ .Values.identity.tenantId | quote }}
-  {{- $names := list }}{{- range .Values.foundry.providers }}{{- $names = append $names .name }}{{- end }}
-  providers: {{ join "," $names | quote }}
-  {{- range .Values.foundry.providers }}
-  provider.{{ .role }}.{{ .name }}: {{ .model | quote }}
+  cloudIdentity: |
+    {{- toYaml $cloudIdentity | nindent 4 }}
+  nativeIdentity: |
+    {{- toYaml $nativeIdentity | nindent 4 }}
+  {{- $pnames := list }}{{- range $providers }}{{- $pnames = append $pnames .name }}{{- end }}
+  providers: {{ join "," $pnames | quote }}
+  {{- range $providers }}
+  provider.{{ .specRole }}.{{ .name }}: {{ .model | quote }}
   {{- end }}
   sessionSecret: omnia-postgres
   memorySecret: omnia-postgres-memory
   privacySecret: omnia-postgres-privacy
-  {{- if .Values.nfs.enabled }}
-  storageClass: {{ .Values.nfs.storageClass | quote }}
+  {{- if .Values.redis.enabled }}
+  redisSecret: workspace-redis
+  {{- end }}
+  {{- if $nfs }}
+  storageClass: {{ $nfsClass | quote }}
   {{- end }}
 {{- if $ext }}
 {{- range $d := $dbs }}
@@ -179,7 +232,7 @@ spec:
               EOF
               {{- end }}
 {{- end }}
-{{- range $p := .Values.foundry.providers }}
+{{- range $p := $providers }}
 ---
 apiVersion: omnia.altairalabs.ai/v1alpha1
 kind: Provider
@@ -188,50 +241,26 @@ metadata:
   namespace: {{ $ws }}
 spec:
   type: openai
-  role: {{ $p.role }}
+  role: {{ $p.specRole }}
   model: {{ $p.model }}
   platform:
     type: azure
-    region: {{ $.Values.foundry.region | quote }}
-    endpoint: {{ $.Values.foundry.endpoint | quote }}
+    region: {{ $p.region | quote }}
+    endpoint: {{ $p.endpoint | quote }}
   auth:
     type: workloadIdentity
-  {{- if eq $p.role "llm" }}
-  capabilities: [text, streaming, tools, json, vision]
+  {{- with $p.capabilities }}
+  capabilities: [{{ join ", " . }}]
   {{- end }}
   {{- with $p.defaults }}
   defaults:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 {{- end }}
-{{- if .Values.voice.endpoint }}
-{{- range $p := .Values.voice.providers }}
----
-apiVersion: omnia.altairalabs.ai/v1alpha1
-kind: Provider
-metadata:
-  name: {{ $p.name }}
-  namespace: {{ $ws }}
-spec:
-  type: openai
-  role: {{ $p.role }}
-  model: {{ $p.model }}
-  platform:
-    type: azure
-    region: {{ $.Values.voice.region | quote }}
-    endpoint: {{ $.Values.voice.endpoint | quote }}
-  auth:
-    type: workloadIdentity
-  {{- with $p.capabilities }}
-  capabilities: {{ toJson . }}
-  {{- end }}
-{{- end }}
-{{- end }}
-{{- if .Values.nfs.enabled }}
-{{- $server := printf "%s.file.core.windows.net" .Values.nfs.storageAccount }}
+{{- if $nfs }}
 ---
 # Native NFS scoped to this workspace's subtree of the share
-# (/<account>/<share>/<workspace>/<namespace>), so isolation is enforced by
+# (<path>/<workspace>/<namespace>), so isolation is enforced by
 # storage: a pod mounting the claim cannot reach another workspace's content.
 apiVersion: v1
 kind: PersistentVolume
@@ -239,10 +268,10 @@ metadata:
   name: workspace-{{ $ws }}-content-nfs
 spec:
   capacity:
-    storage: {{ .Values.nfs.size }}
+    storage: {{ $nfsSize }}
   accessModes: [ReadWriteMany]
   persistentVolumeReclaimPolicy: Retain
-  storageClassName: {{ .Values.nfs.storageClass }}
+  storageClassName: {{ $nfsClass }}
   mountOptions: [vers=4, minorversion=1, sec=sys, nconnect=4]
   claimRef:
     apiVersion: v1
@@ -250,11 +279,12 @@ spec:
     name: workspace-{{ $ws }}-content
     namespace: {{ $ws }}
   nfs:
-    server: {{ $server | quote }}
-    path: {{ printf "/%s/%s/%s/%s" .Values.nfs.storageAccount .Values.nfs.shareName $ws $ws | quote }}
+    server: {{ $nfsServer | quote }}
+    path: {{ $nfsPath | quote }}
 ---
 # The claim the operator would create lazily on first Arena use; made here
-# with its name and labels so the operator adopts it. Kept on uninstall.
+# with its name and labels so the operator adopts it. Its data is on the NFS
+# share and survives an uninstall; the claim goes with the namespace.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -267,12 +297,12 @@ metadata:
     helm.sh/resource-policy: keep
 spec:
   accessModes: [ReadWriteMany]
-  storageClassName: {{ .Values.nfs.storageClass }}
+  storageClassName: {{ $nfsClass }}
   volumeName: workspace-{{ $ws }}-content-nfs
   resources:
     requests:
-      storage: {{ .Values.nfs.size }}
-{{- if .Values.nfs.rootClaim }}
+      storage: {{ $nfsSize }}
+{{- if $rootClaim }}
 ---
 # The PV above mounts the workspace's subtree, and NFS refuses a path that
 # doesn't exist ("No such file or directory"), so every pod using the claim
@@ -309,7 +339,7 @@ spec:
       volumes:
         - name: share
           persistentVolumeClaim:
-            claimName: {{ .Values.nfs.rootClaim }}
+            claimName: {{ $rootClaim }}
 {{- end }}
 {{- end }}
 ---

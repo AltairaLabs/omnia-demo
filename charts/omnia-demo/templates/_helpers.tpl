@@ -178,13 +178,14 @@ args:
 
 {{/*
 Non-empty when privacy-api reaches the account tools' Key Vault key by keyless
-workload identity: sign-in on, an azure-keyvault key with its vaultURL, and the
-workspace identity's annotations to copy.
+native workload identity: sign-in on, an azure-keyvault key with its vaultURL,
+and workspace.privacyIdentity's annotations to copy.
 */}}
 {{- define "omnia-demo.privacyKMSIdentity" -}}
 {{- $p := .Values.poppy | default dict -}}
 {{- $enc := (($p.account | default dict).encryption | default dict) -}}
-{{- if and $p.enabled ($p.auth | default dict).enabled (eq ($enc.kmsProvider | default "") "azure-keyvault") $enc.vaultURL .Values.workspace.runtimeIdentity.serviceAccountAnnotations .Values.workspace.privacy -}}
+{{- $pid := .Values.workspace.privacyIdentity | default dict -}}
+{{- if and $p.enabled ($p.auth | default dict).enabled (eq ($enc.kmsProvider | default "") "azure-keyvault") $enc.vaultURL $pid.serviceAccountAnnotations .Values.workspace.privacy -}}
 true
 {{- end -}}
 {{- end }}
@@ -202,7 +203,7 @@ host of any one install is in the chart.
 {{- if and (not $host) (hasPrefix $prefix .) -}}{{- $host = . -}}{{- end -}}
 {{- end -}}
 {{- if not $host -}}
-{{- fail (printf "personalAgent.knownCompanies has no %s host: the assistant's pack and tools name its Companies by it (set it from site.yaml with deploy/azure/site-values.sh)" $prefix) -}}
+{{- fail (printf "personalAgent.knownCompanies has no %s host: the assistant's pack and tools name its Companies by it (set it from site.yaml with deploy/lib/site-values.sh)" $prefix) -}}
 {{- end -}}
 {{- $host -}}
 {{- end -}}
@@ -219,3 +220,11 @@ namespace: {{ .Values.poppy.gatewayNamespace }}
 sectionName: {{ . }}
 {{- end }}
 {{- end -}}
+
+{{/*
+The workspace's own Redis Secret (keys url, password). Required: without it
+a service group or agent would fall back to the shared demo-redis.
+*/}}
+{{- define "omnia-demo.redisSecret" -}}
+{{- required "redis.secretName is required: the workspace's own Redis Secret (workspace-redis, made by the omnia-workspace chart), never the shared demo-redis" .Values.redis.secretName -}}
+{{- end }}

@@ -1,7 +1,7 @@
 # Analyst workbench (Wrenmoor Energy)
 
 > Commands name the cluster as `"$KUBE_CONTEXT"`. Set it to your cluster's kube
-> context first (`aks.kubeContext` in `deploy/azure/site.yaml`).
+> context first (`kubeContext` in `deploy/site.yaml`).
 
 An analyst asks a question that needs more than a lookup, and the agent
 answers it by writing Python, running it in a sandbox and reading the result.
@@ -9,7 +9,7 @@ The point to make: the sandbox is the control, not the prompt. Each sandbox
 is its own Kata VM on the cluster's `sandbox` node pool, with no service-account
 token, no DNS and no network except the generation data service.
 
-Enabled in `profiles/azure/wrenmoor-energy.yaml` since Omnia `9f0b955`, which
+Enabled in `profiles/wrenmoor-energy.yaml` since Omnia `9f0b955`, which
 includes #4147 (Omnia #4112). **Not yet run live on that build**: do the
 checks below once before the first take, then mark it Live in the catalogue.
 
@@ -37,8 +37,8 @@ If that changes, add a PeerAuthentication selecting only grid-data's pods with
 ## Checks (once, after the upgrade)
 
 The sandbox image, `omnia-demo-analyst-sandbox`, must exist where the chart
-looks. `make images` builds it into the dev registry with the others; for
-ghcr, run the publish workflow and pin its `sha-<short>` as
+looks. Build it into your own registry and pass `IMAGE_REGISTRY` and `IMAGE_TAG` to
+`make demos`; for ghcr, run the publish workflow and pin its `sha-<short>` as
 `analystWorkbench.image.tag` in the Wrenmoor profile. Otherwise the sandbox
 pod sits in ImagePullBackOff and the first tool call times out after 8m.
 

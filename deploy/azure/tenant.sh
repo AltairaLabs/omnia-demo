@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The Azure side of one tenant's Omnia workspace: its managed identity, its
 # Foundry (and voice) access, and the omnia-workspace chart (namespace,
-# databases, Providers, volume). Generic: it knows nothing about what will run
+# databases, a Provider per model role in site.yaml's `models`, volume). Generic: it knows nothing about what will run
 # in the workspace. Whatever installs into it reads the omnia-workspace
 # ConfigMap for the identity to put on each agent.
 #
@@ -27,15 +27,39 @@ if [ "${1:-}" = "--remove" ] || [ "${1:-}" = "--values" ]; then
 fi
 tenant="${1:-}"
 if [ -z "$tenant" ]; then
-  echo "usage: tenant.sh [--remove] <tenant>   (make azure-tenant WS=<tenant>)" >&2
+  echo "usage: tenant.sh [--remove] <tenant>   (make tenant WS=<tenant>)" >&2
   exit 1
 fi
 
-# shellcheck source=lib.sh
-source "$here/lib.sh"
+# shellcheck source=../lib/lib.sh
+source "$here/../lib/lib.sh"
+# shellcheck source=az.sh
+source "$here/az.sh"
 
 omnia_ns="$(site_req omnia.namespace)"
 release="workspace-$tenant"
+
+# A site file in the old shape is refused before anything is written: the
+# chart no longer reads these keys, and an upgrade without them would delete
+# the workspace's Providers or its content volume.
+if [ "$mode" != remove ]; then
+  if site_has azure.foundry.providers || site_has azure.voice.providers; then
+    for k in azure.foundry.providers azure.voice.providers; do
+      if site_has "$k"; then
+        echo "site.yaml: $k is no longer read: give the models by role in top-level models: (main, long, mini, embedding, realtime, stt, tts; see deploy/azure/site.example.yaml)" >&2
+      fi
+    done
+    exit 1
+  fi
+  if site_has azure.nfs; then
+    echo "site.yaml: azure.nfs is no longer read: move it to top-level contentVolume.nfs: {server: <storageAccount>.file.core.windows.net, path: /<storageAccount>/<shareName>, storageClass, size, rootClaim} (see deploy/azure/site.example.yaml)" >&2
+    exit 1
+  fi
+  if ! site_has models; then
+    echo "site.yaml: models is required (the model for each role: main, long, mini, embedding, and optionally realtime, stt, tts; see deploy/azure/site.example.yaml)" >&2
+    exit 1
+  fi
+fi
 
 # values_file <clientId> <tenantId>: the chart's values for this tenant, from
 # site.yaml. Only what the install sets is written; the rest is the chart's.
@@ -64,27 +88,19 @@ values_file() {
     set_req .postgres.password.secretRef.name postgres.adminPassword.secret.name
     set_req .postgres.password.secretRef.key postgres.adminPassword.secret.key
   fi
-  set_req .foundry.endpoint foundry.endpoint
-  set_req .foundry.region foundry.region
-  if site_has foundry.providers; then
-    yq -i '.foundry.providers = load(strenv(SITE)).foundry.providers' "$f" || exit 1
+  set_val .cloud azure
+  # The model roles, as the site gives them: each becomes a Provider named for
+  # its role (llm-main, ..., voice-tts). The chart checks the role names.
+  yq -i '.models = load(strenv(SITE)).models' "$f" || exit 1
+  set_req .azure.foundry.endpoint azure.foundry.endpoint
+  set_req .azure.foundry.region azure.foundry.region
+  if site_has azure.voice; then
+    set_req .azure.voice.endpoint azure.voice.endpoint
+    set_req .azure.voice.region azure.voice.region
   fi
-  if site_has voice; then
-    set_req .voice.endpoint voice.endpoint
-    set_req .voice.region voice.region
-    if site_has voice.providers; then
-      yq -i '.voice.providers = load(strenv(SITE)).voice.providers' "$f" || exit 1
-    fi
-  fi
-  # The chart's volume is on by default; without an nfs block there is none.
-  if site_has nfs; then
-    yq -i '.nfs.enabled = true' "$f" || exit 1
-    set_req .nfs.storageAccount nfs.storageAccount
-    for k in shareName storageClass size rootClaim; do
-      if site_has "nfs.$k"; then set_req ".nfs.$k" "nfs.$k"; fi
-    done
-  else
-    yq -i '.nfs.enabled = false' "$f" || exit 1
+  # The content volume, as the site gives it; without one there is none.
+  if site_has contentVolume; then
+    yq -i '.contentVolume = load(strenv(SITE)).contentVolume' "$f" || exit 1
   fi
   set_val .identity.clientId "$1"
   set_val .identity.tenantId "$2"
@@ -105,12 +121,12 @@ if [ "$mode" = "remove" ]; then
   exit 0
 fi
 
-rg="$(site_req identityResourceGroup)"
-location="$(site_req location)"
-mi="$(site_req identityNamePrefix)-$tenant"
-foundry_id="$(site_req foundry.accountId)"
+rg="$(site_req azure.identityResourceGroup)"
+location="$(site_req azure.location)"
+mi="$(site_req azure.identityNamePrefix)-$tenant"
+foundry_id="$(site_req azure.foundry.accountId)"
 voice_id=""
-if site_has voice; then voice_id="$(site_req voice.accountId)"; fi
+if site_has azure.voice; then voice_id="$(site_req azure.voice.accountId)"; fi
 # Fail on a missing field before anything is created: the values are built
 # only after the identity exists, so check them now (the file is discarded).
 probe="$(values_file placeholder placeholder)" || exit 1

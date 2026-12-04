@@ -1,0 +1,75 @@
+# Values every demo tenant shares, on any cloud, layered under the tenant's own
+# file by `make demos`.
+#
+# Everything cloud-specific a tenant needs is made by `make tenant
+# WS=<tenant>` (the omnia-workspace chart): the namespace, the workspace's own
+# databases and their Secrets, one keyless Provider per model role in the
+# site's `models` (llm-main, llm-long, llm-mini, embedding, voice-realtime,
+# voice-stt, voice-tts; the profiles name these), the content volume and the
+# workspace's identity. `make demos` reads that identity from
+# the workspace's omnia-workspace ConfigMap. What belongs to your install (the
+# owner groups, your DNS zone, your Key Vault, your sign-in provider, your
+# gateway) is not here: deploy/lib/site-values.sh prints it from
+# deploy/site.yaml, and `make demos` layers it after the profile.
+
+# Every agent runs on the tenant's main model.
+llm:
+  providerRef: llm-main
+
+workspace:
+  create: true
+  environment: development
+  # roleBindings (the Entra groups that own the workspace) come from
+  # site.yaml's ownerGroups, through deploy/lib/site-values.sh.
+  services:
+    - name: default
+      mode: managed
+      session:
+        database:
+          secretRef: { name: omnia-postgres }
+      memory:
+        database:
+          secretRef: { name: omnia-postgres-memory }
+        # Required from beta.22: no embedding Provider, no memory-api.
+        # memory-api reaches it keylessly on the Workspace cloud identity, so
+        # its pods carry no native workload identity label.
+        providerRef: { name: embedding }
+  # privacy-api: consent, opt-out, DSAR, and the agent register's data (the
+  # dashboard's /agent-registry). DB Secret from the workspace's release.
+  privacy:
+    database:
+      secretRef: { name: omnia-postgres-privacy }
+  # Arena content on the Azure Files NFS share: the workspace's release
+  # makes a PV scoped to its subtree, and the claim.
+  storage:
+    enabled: true
+    storageClass: omnia-nfs-static
+  # Every agent, the arena workers, the eval worker and memory-api reach
+  # Foundry on the Workspace cloud identity `models` (the chart's default,
+  # workspace.cloudIdentity); `make demos` sets its ids from the workspace's
+  # omnia-workspace ConfigMap and federates its one subject.
+
+# Off by default; a tenant that ingests documents turns it on (and the site's
+# memory block says where they are: deploy/lib/site-values.sh).
+memory:
+  enabled: false
+  image: { tag: sha-682590d }
+
+# The chart's images default to its appVersion, which only exists once that
+# omnia-demo release is tagged. Until then (chart from a sibling checkout), pin
+# the images the publish workflow built from that checkout's commit
+# (workflow_dispatch on the branch tags them sha-<short>). Remove when
+# installing a released chart.
+mortgageUnderwriting: { image: { tag: sha-682590d } }
+claimsTriage: { image: { tag: sha-682590d } }
+piiChat: { image: { tag: sha-682590d }, portal: { image: { tag: sha-682590d } } }
+incidentAgent: { image: { tag: sha-682590d } }
+dataAnalyst: { image: { tag: sha-682590d } }
+# wren's image is the account stub (wren-account). For the Poppy demo it must
+# serve POST /wren/outage-status (services/mortgage-underwriting/outages.go); an
+# image from before that route answers 404 and wrenmoor-outages has no
+# outage to report. demos/personal-agent/RUNBOOK.md, Checks, tests it.
+wren: { image: { tag: sha-682590d } }
+wrenmoorSite: { image: { tag: sha-682590d } }
+halvernSite: { image: { tag: sha-682590d } }
+galaxy: { image: { tag: sha-682590d } }
