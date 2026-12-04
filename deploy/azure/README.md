@@ -175,19 +175,19 @@ fixture site file, with no cluster.
 Each demo's runbook beats are driven through the real Console by `make smoke`
 after a deploy. A demo is `verified` only with a run behind it, in the form
 `verified (make smoke, <date>, 0.0.0-dev.<sha>)`; until then it is
-`unverified`. The run on the cloud-neutral layout is still to come.
+`unverified`. The rest have no smoke spec yet.
 
 | Demo | Azure |
 | --- | --- |
 | pii-chat (Larkmere) | unverified |
-| claims-triage (Larkmere) | unverified |
+| claims-triage (Larkmere) | verified (make smoke, 2026-12-04, 0.0.0-dev.14bf9e8c7017) |
 | card-line (Larkmere) | unverified |
 | wren (Wrenmoor) | unverified |
-| analyst-workbench (Wrenmoor) | unverified |
-| field-service (Wrenmoor) | unverified |
-| mortgage-underwriting | unverified |
+| analyst-workbench (Wrenmoor) | verified (make smoke, 2026-12-04, 0.0.0-dev.14bf9e8c7017) |
+| field-service (Wrenmoor) | verified (make smoke, 2026-12-04, 0.0.0-dev.14bf9e8c7017) |
+| mortgage-underwriting | verified (make smoke, 2026-12-04, 0.0.0-dev.14bf9e8c7017) |
 | data-analyst | unverified |
-| incident-agent | unverified |
+| incident-agent | verified (make smoke, 2026-12-04, 0.0.0-dev.14bf9e8c7017) |
 | research (Halvern Research) | unverified |
 | build-loop (Halvern Partners) | unverified |
 | personal-agent (Ellen's assistant, Poppy) | unverified |
