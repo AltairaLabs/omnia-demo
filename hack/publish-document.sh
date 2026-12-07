@@ -26,10 +26,14 @@
 # The kube context is kubeContext in site.yaml (SITE overrides the path), the
 # cluster of the install this writes to, unless CONTEXT is set explicitly. An
 # ambient KUBE_CONTEXT is ignored: a shell left pointing at another cluster
-# would write there. A PUT of content the intranet already holds answers 200:
-# that prints "already published" and starts no run, because re-publishing
-# identical content would re-embed it. DRY_RUN=1 prints each write instead of
-# running it, and does not forward or contact anything.
+# would write there. A PUT of content the intranet already holds answers 200
+# (nothing is written, so nothing is re-embedded), and a DELETE of an absent
+# page answers 404; both still start and wait for a run, so a rerun after a
+# failed wait makes memory consistent (an unchanged crawl skips by content
+# hash, so it costs one quick run). The wait polls the run's Job every
+# PUBLISH_POLL_SECONDS (default 5) and stops at once when the Job has failed,
+# or after 12 minutes. DRY_RUN=1 prints each write instead of running it, and
+# does not forward or contact anything.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -134,13 +138,11 @@ fi
 
 case "$mode:$code" in
   publish:200)
-    echo "==> $path is already published: nothing to do"
-    exit 0
+    echo "==> $path is already published; checking memory is up to date"
     ;;
   publish:201 | publish:204 | remove:204 | publish:dry | remove:dry) ;;
   remove:404)
-    echo "==> $path is not on the intranet: nothing to remove"
-    exit 0
+    echo "==> $path is not published; checking memory is up to date"
     ;;
   remove:409)
     echo "$path is a seed page: the intranet will not remove it" >&2
@@ -156,8 +158,28 @@ esac
 
 echo "==> starting a memory-ingest run in $tenant"
 run "${KUBECTL[@]}" -n "$tenant" create job --from=cronjob/memory-ingest "$job"
-if ! run "${KUBECTL[@]}" -n "$tenant" wait --for=condition=complete --timeout=12m "job/$job"; then
-  echo "the memory-ingest run $job did not complete; its last log lines:" >&2
+
+# wait_job: poll the Job until it has succeeded (0) or has the Failed condition
+# or runs out of time (1). `kubectl wait --for=condition=complete` would sit
+# out its whole timeout on a Job that has already failed.
+wait_job() {
+  local poll="${PUBLISH_POLL_SECONDS:-5}" tries st ok failed
+  tries=$((720 / poll))
+  for _ in $(seq 1 "$tries"); do
+    st="$("${KUBECTL[@]}" -n "$tenant" get job "$job" \
+      -o jsonpath='{.status.succeeded}/{.status.conditions[?(@.type=="Failed")].status}' 2>/dev/null || true)"
+    ok="${st%%/*}" failed="${st#*/}"
+    if [ "${ok:-0}" -ge 1 ] 2>/dev/null; then return 0; fi
+    if [ "$failed" = True ]; then return 1; fi
+    sleep "$poll"
+  done
+  return 1
+}
+
+if [ "${DRY_RUN:-0}" = 1 ]; then
+  echo "DRY_RUN: wait for job/$job to succeed (poll every ${PUBLISH_POLL_SECONDS:-5}s, at most 12m)"
+elif ! wait_job; then
+  echo "the memory-ingest run $job failed or did not complete in 12m; its last log lines:" >&2
   "${KUBECTL[@]}" -n "$tenant" logs "job/$job" --tail 20 2>&1 | sed 's/^/    /' >&2 || true
   exit 1
 fi

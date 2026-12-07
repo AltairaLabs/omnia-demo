@@ -36,7 +36,12 @@ test.describe.configure({ mode: "serial" });
 test.setTimeout(30 * 60_000);
 
 test.afterAll(() => {
-  remove();
+  // A failed cleanup is logged, not thrown: it must not mask the test's result.
+  try {
+    remove();
+  } catch (err) {
+    console.error(`removing the flood-claims page failed: ${err.stderr || err.message}`);
+  }
 });
 
 test("flood guidance published to the intranet shows under The society's guidance", async ({ page }) => {

@@ -13,6 +13,9 @@ import (
 // with two more fakes in front of it:
 //   - kubectl port-forward prints kubectl's "Forwarding from" line for a free
 //     port (43210) and stays up until killed; FAKE_PF_FAIL makes it fail;
+//   - kubectl get job answers each poll from $FAKE_DIR/job.seq, one line of
+//     "<succeeded>/<Failed condition status>" per call, the last repeating
+//     (default "1/", a Job that has succeeded);
 //   - curl answers /healthz with "ok" and any write with the status in
 //     FAKE_HTTP_CODE (default 201), logging its argv to $FAKE_LOG.
 const publishFakes = `f="$(mktemp -d)"; export REAL_KUBECTL="$(command -v kubectl)"
@@ -24,6 +27,14 @@ case " $* " in
     if [ -n "${FAKE_PF_FAIL:-}" ]; then echo "Unable to listen on port: address already in use" >&2; exit 1; fi
     echo "Forwarding from 127.0.0.1:43210 -> 8080"
     exec /bin/sleep 60
+    ;;
+  *" get job "*)
+    printf 'kubectl %s\n' "$*" >>"$FAKE_LOG"
+    seq="$FAKE_DIR/job.seq"
+    [ -f "$seq" ] || { echo "1/"; exit 0; }
+    head -n 1 "$seq"
+    if [ "$(wc -l <"$seq")" -gt 1 ]; then tail -n +2 "$seq" >"$seq.t"; mv "$seq.t" "$seq"; fi
+    exit 0
     ;;
 esac
 exec "$REAL_KUBECTL" "$@"
@@ -53,7 +64,13 @@ func runPublish(t *testing.T, env map[string]string, args string) scripttest.Res
 	if err := os.WriteFile(filepath.Join(dir, "flood-claims.md"), []byte("# Flood\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	all := map[string]string{"SITE": site, "FAKE_DIR": dir}
+	if seq := env["JOB_SEQ"]; seq != "" {
+		if err := os.WriteFile(filepath.Join(dir, "job.seq"), []byte(seq), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		delete(env, "JOB_SEQ")
+	}
+	all := map[string]string{"SITE": site, "FAKE_DIR": dir, "PUBLISH_POLL_SECONDS": "5"}
 	for k, v := range env {
 		all[k] = v
 	}
@@ -75,7 +92,7 @@ func TestPublishPutsThenStartsAndWaitsForARun(t *testing.T) {
 		logIndex(r.Log, "curl", "/healthz"),
 		logIndex(r.Log, "curl", "-X PUT", "http://127.0.0.1:43210/docs/member-guidance/flood-claims"),
 		logIndex(r.Log, " create job --from=cronjob/memory-ingest memory-ingest-publish-"),
-		logIndex(r.Log, " wait --for=condition=complete --timeout=12m job/memory-ingest-publish-"),
+		logIndex(r.Log, " get job memory-ingest-publish-"),
 	}
 	for i, at := range order {
 		if at < 0 || (i > 0 && at < order[i-1]) {
@@ -102,17 +119,19 @@ func TestPublishContextOverrideAndAmbient(t *testing.T) {
 	}
 }
 
-// Content the intranet already holds answers 200: no run, no wait.
-func TestPublishUnchangedStartsNoJob(t *testing.T) {
+// Content the intranet already holds answers 200: nothing is written, but a
+// run is still started and waited for, so a rerun after a failed wait makes
+// memory consistent.
+func TestPublishUnchangedStillChecksMemory(t *testing.T) {
 	r := runPublish(t, map[string]string{"FAKE_HTTP_CODE": "200"}, publishArgs)
 	if r.Err != nil {
 		t.Fatalf("%v\n%s", r.Err, r.Out)
 	}
-	if !strings.Contains(r.Out, "already published") {
-		t.Errorf("want 'already published':\n%s", r.Out)
+	if !strings.Contains(r.Out, "already published; checking memory is up to date") {
+		t.Errorf("want the already-published notice:\n%s", r.Out)
 	}
-	if logIndex(r.Log, " create job") >= 0 || logIndex(r.Log, " wait ") >= 0 {
-		t.Errorf("an unchanged page must start no run: %v", r.Log)
+	if logIndex(r.Log, " create job") < 0 || logIndex(r.Log, " get job ") < 0 {
+		t.Errorf("an unchanged page must still start and wait for a run: %v", r.Log)
 	}
 }
 
@@ -124,7 +143,7 @@ func TestRemoveDeletesThenStartsAndWaitsForARun(t *testing.T) {
 	order := []int{
 		logIndex(r.Log, "curl", "-X DELETE", "http://127.0.0.1:43210/docs/member-guidance/flood-claims"),
 		logIndex(r.Log, " create job --from=cronjob/memory-ingest"),
-		logIndex(r.Log, " wait --for=condition=complete"),
+		logIndex(r.Log, " get job memory-ingest-publish-"),
 	}
 	for i, at := range order {
 		if at < 0 || (i > 0 && at < order[i-1]) {
@@ -144,14 +163,78 @@ func TestRemoveSeedPageFails(t *testing.T) {
 	}
 }
 
-// A page that is not there is already removed: success, no run.
-func TestRemoveAbsentPageIsNoOp(t *testing.T) {
+// A page that is not there: a 404 still starts and waits for a run.
+func TestRemoveAbsentPageStillChecksMemory(t *testing.T) {
 	r := runPublish(t, map[string]string{"FAKE_HTTP_CODE": "404"}, "--remove flood-claims larkmere-mutual member-guidance")
 	if r.Err != nil {
 		t.Fatalf("%v\n%s", r.Err, r.Out)
 	}
-	if logIndex(r.Log, " create job") >= 0 {
-		t.Errorf("no run for an absent page: %v", r.Log)
+	if !strings.Contains(r.Out, "not published; checking memory is up to date") {
+		t.Errorf("want the not-published notice:\n%s", r.Out)
+	}
+	if logIndex(r.Log, " create job") < 0 || logIndex(r.Log, " get job ") < 0 {
+		t.Errorf("an absent page must still start and wait for a run: %v", r.Log)
+	}
+}
+
+// The Job succeeds after a few polls: the script keeps polling until then.
+func TestPublishPollsUntilTheJobSucceeds(t *testing.T) {
+	r := runPublish(t, map[string]string{"JOB_SEQ": "/\n/\n1/\n"}, publishArgs)
+	if r.Err != nil {
+		t.Fatalf("%v\n%s", r.Err, r.Out)
+	}
+	polls := 0
+	for _, l := range r.Log {
+		if strings.Contains(l, " get job memory-ingest-publish-") {
+			polls++
+		}
+	}
+	if polls != 3 {
+		t.Errorf("want 3 polls, got %d: %v", polls, r.Log)
+	}
+}
+
+// A Job with the Failed condition stops the wait at once (no 12-minute wait),
+// shows its last log lines and exits non-zero.
+func TestPublishFailedJobStopsAtOnceAndShowsLogs(t *testing.T) {
+	r := runPublish(t, map[string]string{"JOB_SEQ": "/\n/True\n"}, publishArgs)
+	if r.Err == nil {
+		t.Fatalf("want a non-zero exit:\n%s", r.Out)
+	}
+	polls := 0
+	for _, l := range r.Log {
+		if strings.Contains(l, " get job memory-ingest-publish-") {
+			polls++
+		}
+	}
+	if polls != 2 {
+		t.Errorf("want to stop at the second poll, got %d polls: %v", polls, r.Log)
+	}
+	if logIndex(r.Log, " logs job/memory-ingest-publish-", "--tail 20") < 0 {
+		t.Errorf("the failed run's logs were not shown: %v", r.Log)
+	}
+	if logIndex(r.Log, " wait ") >= 0 {
+		t.Errorf("must not use kubectl wait: %v", r.Log)
+	}
+}
+
+// A Job that never finishes is given up on after 12 minutes of polling.
+func TestPublishGivesUpOnAJobThatNeverFinishes(t *testing.T) {
+	r := runPublish(t, map[string]string{"JOB_SEQ": "/\n", "PUBLISH_POLL_SECONDS": "240"}, publishArgs)
+	if r.Err == nil {
+		t.Fatalf("want a non-zero exit:\n%s", r.Out)
+	}
+	polls := 0
+	for _, l := range r.Log {
+		if strings.Contains(l, " get job memory-ingest-publish-") {
+			polls++
+		}
+	}
+	if polls != 3 {
+		t.Errorf("want 3 polls (720s / 240s), got %d", polls)
+	}
+	if logIndex(r.Log, " logs job/") < 0 {
+		t.Errorf("logs not shown: %v", r.Log)
 	}
 }
 
@@ -166,17 +249,6 @@ func TestPublishDeadForwardStopsBeforeAnyPut(t *testing.T) {
 	}
 }
 
-// A run that fails shows its last log lines and exits non-zero.
-func TestPublishFailedRunShowsItsLogs(t *testing.T) {
-	r := runPublish(t, map[string]string{"FAKE_FAIL": "kubectl*wait*"}, publishArgs)
-	if r.Err == nil {
-		t.Fatalf("want a non-zero exit:\n%s", r.Out)
-	}
-	if logIndex(r.Log, " logs job/memory-ingest-publish-", "--tail 20") < 0 {
-		t.Errorf("the failed run's logs were not shown: %v", r.Log)
-	}
-}
-
 // DRY_RUN=1 prints each write and contacts nothing.
 func TestPublishDryRunWritesNothing(t *testing.T) {
 	r := runPublish(t, map[string]string{"DRY_RUN": "1"}, publishArgs)
@@ -186,7 +258,7 @@ func TestPublishDryRunWritesNothing(t *testing.T) {
 	if len(r.Log) != 0 {
 		t.Errorf("a dry run must call nothing: %v", r.Log)
 	}
-	for _, want := range []string{"DRY_RUN: PUT /docs/member-guidance/flood-claims", "DRY_RUN: kubectl --context site-ctx -n larkmere-mutual create job"} {
+	for _, want := range []string{"DRY_RUN: PUT /docs/member-guidance/flood-claims", "DRY_RUN: kubectl --context site-ctx -n larkmere-mutual create job", "DRY_RUN: wait for job/"} {
 		if !strings.Contains(r.Out, want) {
 			t.Errorf("want %q in:\n%s", want, r.Out)
 		}
