@@ -80,7 +80,8 @@ type intranet struct {
 	store   string
 	tmpl    *template.Template
 	md      goldmark.Markdown
-	mu      sync.Mutex // serialises PUT and DELETE
+	mu      sync.Mutex              // serialises PUT and DELETE
+	remove  func(name string) error // os.Remove; a test swaps it
 }
 
 // newIntranet serves one company's intranet. store is the directory published
@@ -104,6 +105,7 @@ func newIntranet(company, store string) (http.Handler, error) {
 		store:   store,
 		tmpl:    tmpl,
 		md:      goldmark.New(goldmark.WithExtensions(extension.Table)), // no raw HTML passthrough
+		remove:  os.Remove,
 	}, nil
 }
 
@@ -213,7 +215,13 @@ func (in *intranet) index(w http.ResponseWriter, r *http.Request, folder string)
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	all := in.listing()
+	all, err := in.listing()
+	if err != nil {
+		// A listing without the published pages, served as complete, would
+		// make the crawl forget them: fail, and the crawl stops.
+		http.Error(w, "store unreadable", http.StatusInternalServerError)
+		return
+	}
 	title := in.company + " documents"
 	crumbs := []link{{"", "Home"}}
 	if folder != "" {
@@ -239,7 +247,7 @@ func (in *intranet) index(w http.ResponseWriter, r *http.Request, folder string)
 
 func (in *intranet) view(title string, crumbs []link) pageView {
 	v := pageView{Company: in.company, Title: title, Crumbs: crumbs}
-	all := in.listing()
+	all, _ := in.listing() // navigation only; index answers 500 on an error
 	for _, f := range sortedKeys(all) {
 		v.Folders = append(v.Folders, link{"/docs/" + f + "/", label(f)})
 	}
@@ -261,16 +269,24 @@ func (in *intranet) render(w http.ResponseWriter, r *http.Request, v pageView) {
 }
 
 // listing returns folder -> page links (seed and published, a published page
-// shadowing a seed of the same path). Folders with no page are omitted.
-func (in *intranet) listing() map[string][]link {
+// shadowing a seed of the same path). Folders with no page are omitted. A
+// store directory that does not exist yet is empty; any other read error is
+// returned, since a partial listing must not pass for a complete one.
+func (in *intranet) listing() (map[string][]link, error) {
 	names := map[string]map[string]bool{}
-	collect := func(fsys fs.FS) {
-		dirs, _ := fs.ReadDir(fsys, ".")
+	collect := func(fsys fs.FS) error {
+		dirs, err := fs.ReadDir(fsys, ".")
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 		for _, d := range dirs {
 			if !d.IsDir() || !intranetName.MatchString(d.Name()) {
 				continue
 			}
-			files, _ := fs.ReadDir(fsys, d.Name())
+			files, err := fs.ReadDir(fsys, d.Name())
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
 			for _, f := range files {
 				n, ok := strings.CutSuffix(f.Name(), ".md")
 				if !ok || f.IsDir() || !intranetName.MatchString(n) {
@@ -282,10 +298,15 @@ func (in *intranet) listing() map[string][]link {
 				names[d.Name()][n] = true
 			}
 		}
+		return nil
 	}
-	collect(in.seed)
+	if err := collect(in.seed); err != nil {
+		return nil, err
+	}
 	if in.store != "" {
-		collect(os.DirFS(in.store))
+		if err := collect(os.DirFS(in.store)); err != nil {
+			return nil, fmt.Errorf("reading the published pages: %w", err)
+		}
 	}
 	out := map[string][]link{}
 	for folder, set := range names {
@@ -298,7 +319,7 @@ func (in *intranet) listing() map[string][]link {
 			out[folder] = append(out[folder], link{"/docs/" + folder + "/" + n, t})
 		}
 	}
-	return out
+	return out, nil
 }
 
 func (in *intranet) putPage(w http.ResponseWriter, r *http.Request, folder, name string) {
@@ -361,9 +382,16 @@ func (in *intranet) deletePage(w http.ResponseWriter, folder, name string) {
 	in.mu.Lock()
 	defer in.mu.Unlock()
 	fp := in.storePath(folder, name)
-	if err := os.Remove(fp); err == nil {
+	err := in.remove(fp)
+	if err == nil {
 		_ = os.Remove(filepath.Dir(fp)) // only succeeds when the folder is empty
 		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		// The page may still be there: not "no such page", or the publish
+		// script would report it forgotten while the page and its memory stay.
+		http.Error(w, "store remove failed", http.StatusInternalServerError)
 		return
 	}
 	if _, err := fs.Stat(in.seed, path.Join(folder, name+".md")); err == nil {

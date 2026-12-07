@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -200,10 +201,73 @@ func TestIntranetPublishingOff(t *testing.T) {
 
 func TestIntranetNoRawHTML(t *testing.T) {
 	h := newTestIntranet(t, t.TempDir())
-	doReq(h, "PUT", "/docs/a/b", "# T\n\n<script>alert(1)</script>\n")
-	body := doReq(h, "GET", "/docs/a/b", "").Body.String()
+	if rec := doReq(h, "PUT", "/docs/a/b", "# T\n\n<script>alert(1)</script>\n"); rec.Code != http.StatusCreated {
+		t.Fatalf("PUT: %d, want 201", rec.Code)
+	}
+	rec := doReq(h, "GET", "/docs/a/b", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET: %d, want 200", rec.Code)
+	}
+	body := rec.Body.String()
 	if strings.Contains(body, "<script>alert") {
 		t.Fatalf("raw script rendered:\n%s", body)
+	}
+}
+
+// A published page the store cannot remove (any error but "not there") is a
+// server error, not "no such page": the publish script would otherwise report
+// it forgotten while the page and its memory remain.
+func TestIntranetDeleteRemoveFailureIs500(t *testing.T) {
+	h := newTestIntranet(t, t.TempDir())
+	if rec := doReq(h, "PUT", "/docs/a/b", "# B\n"); rec.Code != http.StatusCreated {
+		t.Fatalf("PUT: %d", rec.Code)
+	}
+	h.(*intranet).remove = func(string) error { return fs.ErrPermission }
+	if rec := doReq(h, "DELETE", "/docs/a/b", ""); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("DELETE with an unremovable file: %d, want 500", rec.Code)
+	}
+	// A seed path whose published copy cannot be removed is not "a seed": 500.
+	if rec := doReq(h, "DELETE", "/docs/handbook/claims-handling", ""); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("DELETE of a seed path with an unremovable file: %d, want 500", rec.Code)
+	}
+	if rec := doReq(h, "GET", "/docs/a/b", ""); rec.Code != http.StatusOK {
+		t.Fatalf("the page must still be there: %d", rec.Code)
+	}
+}
+
+// A store that cannot be read gives a listing without the published pages;
+// served as complete, the crawl would forget them. The index and the folder
+// index answer 500 instead, so the crawl stops. A store not made yet is empty.
+func TestIntranetUnreadableStoreFailsIndexes(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a directory without read permission")
+	}
+	store := t.TempDir()
+	h := newTestIntranet(t, store)
+	if rec := doReq(h, "PUT", "/docs/handbook/flood", "# Flood\n"); rec.Code != http.StatusCreated {
+		t.Fatalf("PUT: %d", rec.Code)
+	}
+	dir := filepath.Join(store, "handbook")
+	if err := os.Chmod(dir, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	for _, p := range []string{"/docs/", "/docs/handbook/"} {
+		if rec := doReq(h, "GET", p, ""); rec.Code != http.StatusInternalServerError {
+			t.Errorf("GET %s with an unreadable store: %d, want 500", p, rec.Code)
+		}
+	}
+	if err := os.Chmod(store, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(store, 0o755) })
+	if rec := doReq(h, "GET", "/docs/", ""); rec.Code != http.StatusInternalServerError {
+		t.Errorf("GET /docs/ with an unreadable store root: %d, want 500", rec.Code)
+	}
+
+	missing := newTestIntranet(t, filepath.Join(t.TempDir(), "not-yet"))
+	if rec := doReq(missing, "GET", "/docs/", ""); rec.Code != http.StatusOK {
+		t.Errorf("GET /docs/ with no store yet: %d, want 200", rec.Code)
 	}
 }
 
