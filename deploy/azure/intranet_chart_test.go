@@ -4,10 +4,9 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/AltairaLabs/omnia-demo/deploy/scripttest"
 
 	"gopkg.in/yaml.v3"
 )
@@ -83,10 +82,6 @@ func at(v any, path ...any) any {
 var memorySets = []string{
 	"memory.enabled=true",
 	"memory.intranet.site=larkmere-mutual",
-	// Still emitted by deploy/lib/site-values.sh until the cloud memory hook
-	// goes; the chart ignores them.
-	"memory.blob.accountURL=https://stexample.blob.core.windows.net",
-	"memory.blob.container=larkmere-mutual-documents",
 }
 
 func TestMemoryCronJobSpec(t *testing.T) {
@@ -280,39 +275,25 @@ func keysOf(m map[string]map[string]any) []string {
 	return k
 }
 
-// Azure's cloud_memory_values: the documents are in the Blob container
-// <tenant>-documents of the site's azure.memory.storageAccount.
-func TestSiteValuesMemoryBlock(t *testing.T) {
+// memory.enabled comes from the profile alone: a site with no azure.memory
+// block (site-full.yaml has none) still deploys memory for a memory-enabled
+// profile, and the overlay carries no memory or Blob keys.
+func TestMemoryNeedsNothingFromTheSite(t *testing.T) {
+	root, _ := filepath.Abs("../..")
 	for _, tenant := range []string{"larkmere-mutual", "wrenmoor-energy"} {
 		out, err := siteValues(t, "testdata/site-full.yaml", tenant)
 		if err != nil {
 			t.Fatal(err, out)
 		}
-		for _, want := range []string{
-			"accountURL: https://stdocs.blob.core.windows.net",
-			"container: " + tenant + "-documents",
-		} {
-			if !strings.Contains(out, want) {
-				t.Errorf("%s overlay lacks %q:\n%s", tenant, want, out)
-			}
+		if strings.Contains(out, "memory") || strings.Contains(out, "blob") || strings.Contains(out, "enabled: false") {
+			t.Errorf("%s: overlay touches memory:\n%s", tenant, out)
 		}
-		if strings.Contains(out, "enabled: false") {
-			t.Errorf("%s: memory stays on with a memory block:\n%s", tenant, out)
+		if _, err := exec.LookPath("helm"); err != nil {
+			continue
 		}
-	}
-}
-
-// Without an azure.memory block, Azure's cloud_memory_values turns memory off.
-func TestSiteValuesWithoutMemoryBlockTurnsMemoryOff(t *testing.T) {
-	for _, tenant := range []string{"larkmere-mutual", "wrenmoor-energy"} {
-		_, out, err := scripttest.Run(t, `d="$(mktemp -d)"; yq e 'del(.azure.memory)' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
-export SITE="$d/site.yaml"; bash ../lib/site-values.sh `+tenant, nil, nil)
-		if err != nil {
-			t.Fatal(err, out)
-		}
-		if !strings.Contains(out, "memory:") || !strings.Contains(out, "enabled: false") ||
-			strings.Contains(out, "blob") {
-			t.Errorf("%s: want memory.enabled false and no blob values:\n%s", tenant, out)
+		d := decodeDocs(t, lintRender(t, root, tenant))
+		if d["CronJob/memory-ingest"] == nil {
+			t.Errorf("%s: no CronJob/memory-ingest with memory on in the profile; got %v", tenant, keysOf(d))
 		}
 	}
 }

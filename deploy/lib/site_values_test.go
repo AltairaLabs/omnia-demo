@@ -208,21 +208,21 @@ func TestSiteValuesNeedsGatewaySectionName(t *testing.T) {
 	}
 }
 
-// --- memory: the cloud says where the documents are ------------------------
+// --- memory: nothing from the site or the cloud ----------------------------
 
-func TestSiteValuesMemoryFromTheCloud(t *testing.T) {
+// memory.enabled comes from the tenant's profile alone: the chart crawls an
+// in-cluster intranet and needs nothing from the site or the cloud for it.
+func TestSiteValuesEmitsNothingForMemory(t *testing.T) {
 	for _, tenant := range []string{"larkmere-mutual", "wrenmoor-energy"} {
 		log, out, err := siteValues(t, ".", tenant)
 		if err != nil {
 			t.Fatal(err, out)
 		}
-		if indexOf(log, "hook cloud_memory_values "+tenant) < 0 {
-			t.Errorf("%s: cloud_memory_values not called: %v", tenant, log)
+		if indexOf(log, "cloud_memory_values") >= 0 {
+			t.Errorf("%s: a memory hook was called: %v", tenant, log)
 		}
-		for _, want := range []string{"accountURL: https://docs.example.com", "container: " + tenant + "-documents"} {
-			if !strings.Contains(out, want) {
-				t.Errorf("%s overlay lacks %q:\n%s", tenant, want, out)
-			}
+		if strings.Contains(out, "memory") || strings.Contains(out, "blob") || strings.Contains(out, "accountURL") {
+			t.Errorf("%s: the overlay carries memory or Blob keys:\n%s", tenant, out)
 		}
 	}
 }

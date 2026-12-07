@@ -60,8 +60,8 @@ func creds(sas ...string) string {
 	return strings.Join(s, "\n")
 }
 
-// The subjects Larkmere (memory on, Key Vault for the account tools) keeps.
-var larkmereWanted = []string{"omnia-identity-models", "privacy-larkmere-mutual", "memory-ingest"}
+// The subjects Larkmere (Key Vault for the account tools) keeps.
+var larkmereWanted = []string{"omnia-identity-models", "privacy-larkmere-mutual"}
 
 // Every kind of legacy subject an older install federated.
 var legacyKinds = []string{"a-facade", "arena-worker", "eval-worker", "memory-larkmere-mutual-default", "omnia-identity-foundry"}
@@ -120,14 +120,14 @@ func TestIdentityFederatesOnlyFixedSubjects(t *testing.T) {
 }
 
 // Only the tenants whose profile seals tokens under the Key Vault key (Poppy
-// sign-in on, kmsProvider azure-keyvault) federate privacy-<tenant>, and only
-// memory tenants memory-ingest.
-func TestIdentityPrivacyAndMemoryOnlyWhereUsed(t *testing.T) {
+// sign-in on, kmsProvider azure-keyvault) federate privacy-<tenant>; the
+// memory ingest needs no credential.
+func TestIdentityPrivacyOnlyWhereUsed(t *testing.T) {
 	for tenant, want := range map[string][]string{
 		"halvern-research": {"omnia-identity-models"},
 		"halvern-partners": {"omnia-identity-models"},
 		"ellens-assistant": {"omnia-identity-models"},
-		"wrenmoor-energy":  {"omnia-identity-models", "privacy-wrenmoor-energy", "memory-ingest"},
+		"wrenmoor-energy":  {"omnia-identity-models", "privacy-wrenmoor-energy"},
 	} {
 		log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{"TENANT": tenant}),
 			identityFixtures("", ""))

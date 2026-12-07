@@ -29,9 +29,6 @@ var lintIdentitySets = []string{
 	`workspace.privacyIdentity.serviceAccountAnnotations.azure\.workload\.identity/client-id=lint`,
 	`workspace.privacyIdentity.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=lint`,
 	`workspace.privacyIdentity.podLabels.azure\.workload\.identity/use=true`,
-	`memory.serviceAccountAnnotations.azure\.workload\.identity/client-id=lint`,
-	`memory.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=lint`,
-	`memory.podLabels.azure\.workload\.identity/use=true`,
 }
 
 // TestLintPassesTheSameIdentity holds the Makefile's lint to the same values.

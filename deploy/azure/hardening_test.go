@@ -81,26 +81,6 @@ func TestPoppyIdentityOtherFailureIsShownAsIs(t *testing.T) {
 	assertNoWrites(t, log)
 }
 
-func TestMemoryIdentityNotFoundSaysToRunAzureTenant(t *testing.T) {
-	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), map[string]string{
-		"FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": identityNotFound,
-	}), memFixtures())
-	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "make tenant WS=mem-a") {
-		t.Fatalf("want exit 1 with the friendly message, got %v %q", err, out)
-	}
-	assertNoWrites(t, log)
-}
-
-func TestMemoryIdentityOtherFailureIsShownAsIs(t *testing.T) {
-	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), map[string]string{
-		"FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": "(AuthorizationFailed) no rights",
-	}), memFixtures())
-	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") || strings.Contains(out, "make tenant") {
-		t.Fatalf("got %v %q", err, out)
-	}
-	assertNoWrites(t, log)
-}
-
 // --- identity: credentials of a recreated cluster --------------------------
 
 func TestIdentityRecreatesACredentialWithAStaleIssuer(t *testing.T) {

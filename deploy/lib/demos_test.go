@@ -98,10 +98,10 @@ func TestDemosOrder(t *testing.T) {
 	if n := strings.Count(chart, " -f "); n != 4 {
 		t.Errorf("want 4 -f (common, tenant, site overlay, tenant values), got %d: %s", n, chart)
 	}
-	// The overlay holds the cloud's KMS and memory values for this Poppy,
-	// memory tenant (site-values.sh asks the hooks).
-	if indexOf(log, "hook cloud_kms_values larkmere-mutual") < 0 || indexOf(log, "hook cloud_memory_values larkmere-mutual") < 0 {
-		t.Errorf("site-values did not ask the cloud: %v", log)
+	// The overlay holds the cloud's KMS values for this Poppy Company
+	// (site-values.sh asks the hook); memory needs nothing from the cloud.
+	if indexOf(log, "hook cloud_kms_values larkmere-mutual") < 0 || indexOf(log, "cloud_memory_values") >= 0 {
+		t.Errorf("site-values did not ask the cloud for the key alone: %v", log)
 	}
 }
 

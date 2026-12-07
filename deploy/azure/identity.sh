@@ -18,11 +18,11 @@
 # - privacy-<tenant>: privacy-api reaches the account tools' Key Vault key with
 #   native identity (Omnia #4466). Only where the tenant's profile seals tokens
 #   under it (Poppy sign-in on, kmsProvider azure-keyvault).
-# - memory-ingest: the chart's ingest CronJob reads the tenant's Blob container
-#   with native identity. Only where memory is on.
 # Every other credential whose subject is system:serviceaccount:<tenant>:* is
 # legacy (per-agent <name>-facade, arena-worker, eval-worker,
-# memory-<tenant>-default, omnia-identity-foundry). Credentials of any other
+# memory-<tenant>-default, omnia-identity-foundry, and memory-ingest: the ingest
+# crawls the in-cluster intranet and needs no cloud identity, so the credential
+# an older install made for it goes on the next prune). Credentials of any other
 # subject are never touched.
 #
 # Federate: replaces credentials made for another issuer, deletes legacy ones
@@ -90,15 +90,11 @@ identity_lookup "$rg" "$mi" clientId "$tenant" >/dev/null || exit 1
 all="$(azm identity federated-credential list -g "$rg" --identity-name "$mi" \
   --query '[].[name,subject]' -o tsv)"
 
-# What the tenant's profile uses. Memory is on only where the profile turns it
-# on and the site says where its documents are (cloud_memory_values turns it off
-# otherwise); the Key Vault key only where poppy.sh grants it (the same test).
+# What the tenant's profile uses: the Key Vault key, only where poppy.sh grants
+# it (the same test).
 profile="${PROFILE_DIR:-$here/../../profiles}/$tenant.yaml"
-memory_on=0 kms_on=0
+kms_on=0
 if [ -f "$profile" ]; then
-  if [ "$(yq e '.memory.enabled == true' "$profile")" = "true" ] && site_has azure.memory; then
-    memory_on=1
-  fi
   if [ "$(yq e '.poppy.enabled == true and .poppy.auth.enabled == true and .poppy.account.encryption.kmsProvider == "azure-keyvault"' "$profile")" = "true" ]; then
     kms_on=1
   fi
@@ -106,7 +102,6 @@ fi
 
 wanted=(omnia-identity-models)
 if [ "$kms_on" = 1 ]; then wanted+=("privacy-$tenant"); fi
-if [ "$memory_on" = 1 ]; then wanted+=(memory-ingest); fi
 
 # The subjects the Workspace uses as cloud identities now (before the chart:
 # omnia-identity-foundry on a Larkmere that predates `models`). Never deleted
