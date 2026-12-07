@@ -101,7 +101,7 @@ func main() {
 			log.Error("invalid configuration", "error", "CRAWL_MAX_PAGES must be a number")
 			os.Exit(2)
 		}
-		c, err := newCrawler(cfg.crawlURL, maxPages, crawlClient())
+		c, err := newCrawler(cfg.crawlURL, maxPages, crawlClient(), log)
 		if err != nil {
 			log.Error("invalid configuration", "error", err)
 			os.Exit(2)
@@ -113,8 +113,8 @@ func main() {
 		os.Exit(2)
 	}
 	wait, err := time.ParseDuration(env("WAIT_EMBEDDED_TIMEOUT", "10m"))
-	if err != nil {
-		log.Error("invalid configuration", "error", "WAIT_EMBEDDED_TIMEOUT must be a duration such as 10m, or 0")
+	if err != nil || wait < 0 {
+		log.Error("invalid configuration", "error", "WAIT_EMBEDDED_TIMEOUT must be a non-negative duration such as 10m, or 0")
 		os.Exit(2)
 	}
 	if err := run(ctx, src, ex, cfg, http.DefaultClient, log); err != nil {

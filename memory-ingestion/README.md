@@ -119,7 +119,7 @@ issued for the workspace (`memory.auth.secretName` in the chart).
 | `CRAWL_START_URL` | one of the three | Crawl the site from this URL (see below) |
 | `SOURCE_DIR` | one of the three | Read text-like files from this directory, for local runs |
 | `FORGET_SOURCE` | one of the three | Forget mode: remove every document stored for this source, then exit. Reads nothing; needs only `MEMORY_API_URL` and `WORKSPACE_ID` |
-| `CRAWL_MAX_PAGES` | no | Most pages the crawler requests (default `500`); it stops there with a warning |
+| `CRAWL_MAX_PAGES` | no | Most pages the crawler requests (default `500`). Reaching it with pages still queued fails the run with nothing sent (a truncated listing would make memory forget the rest); a site of exactly that size succeeds |
 | `MEMORY_SOURCE` | no | The `source` name (default `intranet`) |
 | `WAIT_EMBEDDED_TIMEOUT` | no | How long to wait for embeddings after a sync (default `10m`; `0` skips the wait) |
 | `MEMORY_TOKEN_PATH` | no | File holding the bearer token |
@@ -148,7 +148,12 @@ listing itself (start URL unreachable or non-2xx, an index page that fails,
 an unreadable directory) fails the run with nothing sent, so a partial manifest
 can never make memory-api forget documents the source still holds. A single
 document that can't be fetched or extracted is skipped with a warning but stays
-in the manifest, so memory keeps the copy it has. A linked page that returns
+in the manifest, so memory keeps the copy it has. A failed document page does not have its onward links followed that run, so
+pages reachable only through it would be forgotten; the demo intranet links every
+document from its indexes. An index page that fails (other than 404) aborts the
+run for the same reason. Reaching `CRAWL_MAX_PAGES` with pages still queued also
+aborts it. Redirects out of the crawl scope (scheme, host or path prefix, matched
+on a segment boundary) are refused and the page counts as failed. A linked page that returns
 404 is gone: it is left out of the manifest and memory forgets it. An empty
 listing is a valid manifest, so a source that is genuinely empty makes memory
 forget everything it held.

@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -26,9 +27,12 @@ type crawler struct {
 	start    *url.URL
 	maxPages int
 	client   *http.Client
+	log      *slog.Logger
 }
 
-func newCrawler(start string, maxPages int, client *http.Client) (*crawler, error) {
+// newCrawler copies client so it can refuse redirects that leave the crawl's
+// scope without changing the caller's client.
+func newCrawler(start string, maxPages int, client *http.Client, log *slog.Logger) (*crawler, error) {
 	u, err := url.Parse(start)
 	if err != nil {
 		return nil, fmt.Errorf("parse CRAWL_START_URL: %w", err)
@@ -40,7 +44,29 @@ func newCrawler(start string, maxPages int, client *http.Client) (*crawler, erro
 		return nil, fmt.Errorf("CRAWL_MAX_PAGES must be at least 1")
 	}
 	u.Fragment, u.RawQuery = "", ""
-	return &crawler{start: u, maxPages: maxPages, client: client}, nil
+	c := &crawler{start: u, maxPages: maxPages, log: log}
+	scoped := *client
+	scoped.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		if !c.inScope(req.URL) {
+			return fmt.Errorf("redirect to %s leaves the crawl scope", req.URL)
+		}
+		return nil
+	}
+	c.client = &scoped
+	return c, nil
+}
+
+// inScope reports whether u is on the start URL's scheme and host and under
+// its path, compared on a segment boundary ("/docs" does not match "/docsecret").
+func (c *crawler) inScope(u *url.URL) bool {
+	if u.Scheme != c.start.Scheme || u.Host != c.start.Host {
+		return false
+	}
+	p := strings.TrimSuffix(c.start.Path, "/")
+	return u.Path == c.start.Path || u.Path == p || strings.HasPrefix(u.Path, p+"/")
 }
 
 func (c *crawler) Site() string { return c.start.Scheme + "://" + c.start.Host }
@@ -52,8 +78,9 @@ func (c *crawler) Fetch(ctx context.Context) ([]Fetched, error) {
 	requests := 0
 	for len(queue) > 0 {
 		if requests == c.maxPages {
-			slog.Warn("crawl stopped at CRAWL_MAX_PAGES; pages beyond it are not listed", "max_pages", c.maxPages, "unvisited", len(queue))
-			break
+			// A truncated listing sent as complete would make memory forget
+			// every page not reached, so this is a listing failure.
+			return nil, fmt.Errorf("crawl reached CRAWL_MAX_PAGES (%d) with %d URLs still queued; raise it", c.maxPages, len(queue))
 		}
 		page := queue[0]
 		queue = queue[1:]
@@ -151,7 +178,7 @@ func (c *crawler) links(base *url.URL, body []byte) []string {
 				}
 				u := base.ResolveReference(ref)
 				u.Fragment, u.RawQuery = "", ""
-				if u.Scheme == c.start.Scheme && u.Host == c.start.Host && strings.HasPrefix(u.Path, c.start.Path) {
+				if c.inScope(u) {
 					out = append(out, u.String())
 				}
 			}
