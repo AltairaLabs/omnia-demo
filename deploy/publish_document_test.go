@@ -1,0 +1,204 @@
+package deploy
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/AltairaLabs/omnia-demo/deploy/scripttest"
+)
+
+// The tests drive hack/publish-document.sh against scripttest's fake kubectl,
+// with two more fakes in front of it:
+//   - kubectl port-forward prints kubectl's "Forwarding from" line for a free
+//     port (43210) and stays up until killed; FAKE_PF_FAIL makes it fail;
+//   - curl answers /healthz with "ok" and any write with the status in
+//     FAKE_HTTP_CODE (default 201), logging its argv to $FAKE_LOG.
+const publishFakes = `f="$(mktemp -d)"; export REAL_KUBECTL="$(command -v kubectl)"
+cat >"$f/kubectl" <<'EOS'
+#!/usr/bin/env bash
+case " $* " in
+  *" port-forward "*)
+    printf 'kubectl %s\n' "$*" >>"$FAKE_LOG"
+    if [ -n "${FAKE_PF_FAIL:-}" ]; then echo "Unable to listen on port: address already in use" >&2; exit 1; fi
+    echo "Forwarding from 127.0.0.1:43210 -> 8080"
+    exec /bin/sleep 60
+    ;;
+esac
+exec "$REAL_KUBECTL" "$@"
+EOS
+cat >"$f/curl" <<'EOS'
+#!/usr/bin/env bash
+printf 'curl %s\n' "$*" >>"$FAKE_LOG"
+case "${!#}" in
+  */healthz) printf ok ;;
+  *) printf '%s' "${FAKE_HTTP_CODE:-201}" ;;
+esac
+EOS
+cat >"$f/sleep" <<'EOS'
+#!/usr/bin/env bash
+exit 0
+EOS
+chmod +x "$f"/*; export PATH="$f:$PATH"
+`
+
+func runPublish(t *testing.T, env map[string]string, args string) scripttest.Result {
+	t.Helper()
+	dir := t.TempDir()
+	site := filepath.Join(dir, "site.yaml")
+	if err := os.WriteFile(site, []byte("cloud: other\nkubeContext: site-ctx\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "flood-claims.md"), []byte("# Flood\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	all := map[string]string{"SITE": site, "FAKE_DIR": dir}
+	for k, v := range env {
+		all[k] = v
+	}
+	args = strings.ReplaceAll(args, "@FILE", "'"+filepath.Join(dir, "flood-claims.md")+"'")
+	return scripttest.RunFull(t, publishFakes+"bash ../hack/publish-document.sh "+args, all, nil)
+}
+
+const publishArgs = "@FILE larkmere-mutual member-guidance"
+
+// The page goes up, then a run is started, then it is waited for, in that
+// order, every kubectl call naming the site's context.
+func TestPublishPutsThenStartsAndWaitsForARun(t *testing.T) {
+	r := runPublish(t, nil, publishArgs)
+	if r.Err != nil {
+		t.Fatalf("%v\n%s", r.Err, r.Out)
+	}
+	order := []int{
+		logIndex(r.Log, " port-forward svc/intranet :8080"),
+		logIndex(r.Log, "curl", "/healthz"),
+		logIndex(r.Log, "curl", "-X PUT", "http://127.0.0.1:43210/docs/member-guidance/flood-claims"),
+		logIndex(r.Log, " create job --from=cronjob/memory-ingest memory-ingest-publish-"),
+		logIndex(r.Log, " wait --for=condition=complete --timeout=12m job/memory-ingest-publish-"),
+	}
+	for i, at := range order {
+		if at < 0 || (i > 0 && at < order[i-1]) {
+			t.Fatalf("step %d out of order (%v): %v", i, order, r.Log)
+		}
+	}
+	for _, l := range r.Log {
+		if strings.HasPrefix(l, "kubectl ") && !strings.HasPrefix(l, "kubectl --context site-ctx -n larkmere-mutual ") {
+			t.Errorf("kubectl call without the site's context and namespace: %s", l)
+		}
+	}
+}
+
+// CONTEXT overrides the site's context; an ambient KUBE_CONTEXT is ignored.
+func TestPublishContextOverrideAndAmbient(t *testing.T) {
+	r := runPublish(t, map[string]string{"CONTEXT": "other-ctx", "KUBE_CONTEXT": "ambient"}, publishArgs)
+	if r.Err != nil {
+		t.Fatalf("%v\n%s", r.Err, r.Out)
+	}
+	for _, l := range r.Log {
+		if strings.HasPrefix(l, "kubectl ") && !strings.HasPrefix(l, "kubectl --context other-ctx ") {
+			t.Errorf("kubectl call not on CONTEXT: %s", l)
+		}
+	}
+}
+
+// Content the intranet already holds answers 200: no run, no wait.
+func TestPublishUnchangedStartsNoJob(t *testing.T) {
+	r := runPublish(t, map[string]string{"FAKE_HTTP_CODE": "200"}, publishArgs)
+	if r.Err != nil {
+		t.Fatalf("%v\n%s", r.Err, r.Out)
+	}
+	if !strings.Contains(r.Out, "already published") {
+		t.Errorf("want 'already published':\n%s", r.Out)
+	}
+	if logIndex(r.Log, " create job") >= 0 || logIndex(r.Log, " wait ") >= 0 {
+		t.Errorf("an unchanged page must start no run: %v", r.Log)
+	}
+}
+
+func TestRemoveDeletesThenStartsAndWaitsForARun(t *testing.T) {
+	r := runPublish(t, map[string]string{"FAKE_HTTP_CODE": "204"}, "--remove flood-claims larkmere-mutual member-guidance")
+	if r.Err != nil {
+		t.Fatalf("%v\n%s", r.Err, r.Out)
+	}
+	order := []int{
+		logIndex(r.Log, "curl", "-X DELETE", "http://127.0.0.1:43210/docs/member-guidance/flood-claims"),
+		logIndex(r.Log, " create job --from=cronjob/memory-ingest"),
+		logIndex(r.Log, " wait --for=condition=complete"),
+	}
+	for i, at := range order {
+		if at < 0 || (i > 0 && at < order[i-1]) {
+			t.Fatalf("step %d out of order (%v): %v", i, order, r.Log)
+		}
+	}
+}
+
+// A seed page cannot be removed: the script says so and starts nothing.
+func TestRemoveSeedPageFails(t *testing.T) {
+	r := runPublish(t, map[string]string{"FAKE_HTTP_CODE": "409"}, "--remove claims-handling larkmere-mutual member-guidance")
+	if r.Err == nil || !strings.Contains(r.Out, "seed page") {
+		t.Fatalf("want a failure naming the seed page: %v\n%s", r.Err, r.Out)
+	}
+	if logIndex(r.Log, " create job") >= 0 {
+		t.Errorf("no run for a refused removal: %v", r.Log)
+	}
+}
+
+// A page that is not there is already removed: success, no run.
+func TestRemoveAbsentPageIsNoOp(t *testing.T) {
+	r := runPublish(t, map[string]string{"FAKE_HTTP_CODE": "404"}, "--remove flood-claims larkmere-mutual member-guidance")
+	if r.Err != nil {
+		t.Fatalf("%v\n%s", r.Err, r.Out)
+	}
+	if logIndex(r.Log, " create job") >= 0 {
+		t.Errorf("no run for an absent page: %v", r.Log)
+	}
+}
+
+// A port-forward that dies stops the script before any write.
+func TestPublishDeadForwardStopsBeforeAnyPut(t *testing.T) {
+	r := runPublish(t, map[string]string{"FAKE_PF_FAIL": "1"}, publishArgs)
+	if r.Err == nil || !strings.Contains(r.Out, "did not start") {
+		t.Fatalf("want a failure saying the port-forward did not start: %v\n%s", r.Err, r.Out)
+	}
+	if logIndex(r.Log, "curl") >= 0 || logIndex(r.Log, " create job") >= 0 {
+		t.Errorf("nothing may be written after a dead forward: %v", r.Log)
+	}
+}
+
+// A run that fails shows its last log lines and exits non-zero.
+func TestPublishFailedRunShowsItsLogs(t *testing.T) {
+	r := runPublish(t, map[string]string{"FAKE_FAIL": "kubectl*wait*"}, publishArgs)
+	if r.Err == nil {
+		t.Fatalf("want a non-zero exit:\n%s", r.Out)
+	}
+	if logIndex(r.Log, " logs job/memory-ingest-publish-", "--tail 20") < 0 {
+		t.Errorf("the failed run's logs were not shown: %v", r.Log)
+	}
+}
+
+// DRY_RUN=1 prints each write and contacts nothing.
+func TestPublishDryRunWritesNothing(t *testing.T) {
+	r := runPublish(t, map[string]string{"DRY_RUN": "1"}, publishArgs)
+	if r.Err != nil {
+		t.Fatalf("%v\n%s", r.Err, r.Out)
+	}
+	if len(r.Log) != 0 {
+		t.Errorf("a dry run must call nothing: %v", r.Log)
+	}
+	for _, want := range []string{"DRY_RUN: PUT /docs/member-guidance/flood-claims", "DRY_RUN: kubectl --context site-ctx -n larkmere-mutual create job"} {
+		if !strings.Contains(r.Out, want) {
+			t.Errorf("want %q in:\n%s", want, r.Out)
+		}
+	}
+}
+
+func TestPublishRejectsBadNames(t *testing.T) {
+	r := runPublish(t, nil, "@FILE larkmere-mutual ../x")
+	if r.Err == nil || !strings.Contains(r.Out, "invalid folder") {
+		t.Fatalf("want an invalid folder error: %v\n%s", r.Err, r.Out)
+	}
+	if len(r.Log) != 0 {
+		t.Errorf("nothing may run first: %v", r.Log)
+	}
+}

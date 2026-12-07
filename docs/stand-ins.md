@@ -448,9 +448,10 @@ what sits behind and beside it.
     carries them. The claims agents' access filter reads a `/member-guidance/`
     folder in that URL.
   - **Publishing is a script.** `hack/publish-document.sh` stands in for an
-    editor adding a document to the company's store: it uploads one file to a
-    folder and starts an ingest run. The file is not in the repo, so the next
-    `make memory` removes it, and the next ingest run forgets it.
+    editor adding a page to the company's intranet: it PUTs one file to a folder
+    through a port-forward (the intranet has no sign-in on writes; a real one
+    would authenticate the editor), starts an ingest run and waits for it.
+    `--remove` takes the page away again, which is the reset.
   - **Ingestion is hourly, not live.** A change in the source reaches memory
     on the next run; `make memory` starts one at once.
   - **An empty container forgets everything.** The connector's list of what

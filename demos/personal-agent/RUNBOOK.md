@@ -108,7 +108,9 @@ already has the demos you can skip what's done.
    ```
    The first run for a tenant grants its identity read access, which takes a
    few minutes to apply: run `make memory` again then. To give the
-   claims desk its guidance, publish the flood document:
+   claims desk its guidance, publish the flood document to Larkmere's
+   intranet under `member-guidance` (the script returns once memory can find
+   it):
    ```bash
    hack/publish-document.sh demos/claims-triage/flood-claims.md larkmere-mutual member-guidance
    ```
@@ -491,9 +493,9 @@ Between takes, close the conversations and clear the assistant's store.
 4. **Reload the page.** It loads `/api/conversations` first, then follows
    `/api/updates`.
 
-Reset Larkmere's guidance only if you changed it (`make memory` restores the
-repo's documents and removes what `hack/publish-document.sh` added, as in
-Setup). Redis here is not persistent: if `workspace-redis` in
+Reset Larkmere's guidance only if you changed it
+(`hack/publish-document.sh --remove flood-claims larkmere-mutual member-guidance`
+removes the page published in Setup). Redis here is not persistent: if `workspace-redis` in
 `ellens-assistant` restarts, every `pa:*` key goes with it, and the strip
 starts empty.
 
