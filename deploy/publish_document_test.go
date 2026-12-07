@@ -16,6 +16,10 @@ import (
 //   - kubectl get job answers each poll from $FAKE_DIR/job.seq, one line of
 //     "<succeeded>/<Failed condition status>" per call, the last repeating
 //     (default "1/", a Job that has succeeded);
+//   - kubectl get jobs (the active-run check) answers each poll from
+//     $FAKE_DIR/active.seq, one line per call of space-separated
+//     "<job>=<active>" entries, the last repeating (default: no Jobs);
+//     FAKE_JOBS_FAIL makes it fail;
 //   - curl answers /healthz with "ok" and any write with the status in
 //     FAKE_HTTP_CODE (default 201), logging its argv to $FAKE_LOG.
 const publishFakes = `f="$(mktemp -d)"; export REAL_KUBECTL="$(command -v kubectl)"
@@ -27,6 +31,15 @@ case " $* " in
     if [ -n "${FAKE_PF_FAIL:-}" ]; then echo "Unable to listen on port: address already in use" >&2; exit 1; fi
     echo "Forwarding from 127.0.0.1:43210 -> 8080"
     exec /bin/sleep 60
+    ;;
+  *" get jobs "*)
+    printf 'kubectl %s\n' "$*" >>"$FAKE_LOG"
+    [ -z "${FAKE_JOBS_FAIL:-}" ] || { echo "forbidden" >&2; exit 1; }
+    seq="$FAKE_DIR/active.seq"
+    [ -f "$seq" ] || exit 0
+    head -n 1 "$seq" | tr ' ' '\n'
+    if [ "$(wc -l <"$seq")" -gt 1 ]; then tail -n +2 "$seq" >"$seq.t"; mv "$seq.t" "$seq"; fi
+    exit 0
     ;;
   *" get job "*)
     printf 'kubectl %s\n' "$*" >>"$FAKE_LOG"
@@ -70,6 +83,12 @@ func runPublish(t *testing.T, env map[string]string, args string) scripttest.Res
 		}
 		delete(env, "JOB_SEQ")
 	}
+	if seq := env["ACTIVE_SEQ"]; seq != "" {
+		if err := os.WriteFile(filepath.Join(dir, "active.seq"), []byte(seq), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		delete(env, "ACTIVE_SEQ")
+	}
 	all := map[string]string{"SITE": site, "FAKE_DIR": dir, "PUBLISH_POLL_SECONDS": "5"}
 	for k, v := range env {
 		all[k] = v
@@ -91,6 +110,7 @@ func TestPublishPutsThenStartsAndWaitsForARun(t *testing.T) {
 		logIndex(r.Log, " port-forward svc/intranet :8080"),
 		logIndex(r.Log, "curl", "/healthz"),
 		logIndex(r.Log, "curl", "-X PUT", "http://127.0.0.1:43210/docs/member-guidance/flood-claims"),
+		logIndex(r.Log, " get jobs -l app.kubernetes.io/name=memory-ingest "),
 		logIndex(r.Log, " create job --from=cronjob/memory-ingest memory-ingest-publish-"),
 		logIndex(r.Log, " get job memory-ingest-publish-"),
 	}
@@ -98,6 +118,10 @@ func TestPublishPutsThenStartsAndWaitsForARun(t *testing.T) {
 		if at < 0 || (i > 0 && at < order[i-1]) {
 			t.Fatalf("step %d out of order (%v): %v", i, order, r.Log)
 		}
+	}
+	// The smoke spec reads this line to know it put the page up itself.
+	if !strings.Contains(r.Out, "==> wrote /docs/member-guidance/flood-claims\n") {
+		t.Errorf("want the wrote line:\n%s", r.Out)
 	}
 	for _, l := range r.Log {
 		if strings.HasPrefix(l, "kubectl ") && !strings.HasPrefix(l, "kubectl --context site-ctx -n larkmere-mutual ") {
@@ -127,8 +151,8 @@ func TestPublishUnchangedStillChecksMemory(t *testing.T) {
 	if r.Err != nil {
 		t.Fatalf("%v\n%s", r.Err, r.Out)
 	}
-	if !strings.Contains(r.Out, "already published; checking memory is up to date") {
-		t.Errorf("want the already-published notice:\n%s", r.Out)
+	if !strings.Contains(r.Out, "already published; checking memory is up to date") || strings.Contains(r.Out, "==> wrote ") {
+		t.Errorf("want the already-published notice and no wrote line:\n%s", r.Out)
 	}
 	if logIndex(r.Log, " create job") < 0 || logIndex(r.Log, " get job ") < 0 {
 		t.Errorf("an unchanged page must still start and wait for a run: %v", r.Log)
@@ -238,6 +262,59 @@ func TestPublishGivesUpOnAJobThatNeverFinishes(t *testing.T) {
 	}
 }
 
+// A run already active (scheduled, or another publish) may have listed the
+// intranet before the write: the script waits until no memory-ingest Job is
+// active before it creates its own. Jobs that finished (active empty or 0)
+// do not count.
+func TestPublishWaitsForActiveRunsFirst(t *testing.T) {
+	r := runPublish(t, map[string]string{
+		"ACTIVE_SEQ": "memory-ingest-29000000=1 memory-ingest-old=\nmemory-ingest-29000000=1\nmemory-ingest-29000000= memory-ingest-old=0\n",
+	}, publishArgs)
+	if r.Err != nil {
+		t.Fatalf("%v\n%s", r.Err, r.Out)
+	}
+	checks, last := 0, -1
+	for i, l := range r.Log {
+		if strings.Contains(l, " get jobs -l app.kubernetes.io/name=memory-ingest ") {
+			checks++
+			last = i
+		}
+	}
+	putAt := logIndex(r.Log, "curl", "-X PUT")
+	createAt := logIndex(r.Log, " create job --from=cronjob/memory-ingest")
+	if checks != 3 || putAt < 0 || createAt < 0 || !(putAt < last && last < createAt) {
+		t.Fatalf("want 3 checks between the write and the create (checks=%d put=%d last=%d create=%d): %v", checks, putAt, last, createAt, r.Log)
+	}
+}
+
+// A run that stays active is given up on after 12 minutes: no run is started.
+func TestPublishGivesUpOnAnActiveRun(t *testing.T) {
+	r := runPublish(t, map[string]string{"ACTIVE_SEQ": "memory-ingest-29000000=1\n", "PUBLISH_POLL_SECONDS": "240"}, publishArgs)
+	if r.Err == nil || !strings.Contains(r.Out, "not starting another") {
+		t.Fatalf("want a failure naming the active run: %v\n%s", r.Err, r.Out)
+	}
+	checks := 0
+	for _, l := range r.Log {
+		if strings.Contains(l, " get jobs -l app.kubernetes.io/name=memory-ingest -o ") {
+			checks++
+		}
+	}
+	if checks != 3 {
+		t.Errorf("want 3 checks (720s / 240s), got %d: %v", checks, r.Log)
+	}
+	if logIndex(r.Log, " create job") >= 0 {
+		t.Errorf("started a run beside an active one: %v", r.Log)
+	}
+}
+
+// Jobs that cannot be read stop the script at once: no run is started.
+func TestPublishUnreadableJobsStops(t *testing.T) {
+	r := runPublish(t, map[string]string{"FAKE_JOBS_FAIL": "1"}, publishArgs)
+	if r.Err == nil || logIndex(r.Log, " create job") >= 0 {
+		t.Fatalf("want a failure and no run: %v %v\n%s", r.Err, r.Log, r.Out)
+	}
+}
+
 // A port-forward that dies stops the script before any write.
 func TestPublishDeadForwardStopsBeforeAnyPut(t *testing.T) {
 	r := runPublish(t, map[string]string{"FAKE_PF_FAIL": "1"}, publishArgs)
@@ -258,7 +335,7 @@ func TestPublishDryRunWritesNothing(t *testing.T) {
 	if len(r.Log) != 0 {
 		t.Errorf("a dry run must call nothing: %v", r.Log)
 	}
-	for _, want := range []string{"DRY_RUN: PUT /docs/member-guidance/flood-claims", "DRY_RUN: kubectl --context site-ctx -n larkmere-mutual create job", "DRY_RUN: wait for job/"} {
+	for _, want := range []string{"DRY_RUN: PUT /docs/member-guidance/flood-claims", "DRY_RUN: wait for active memory-ingest runs", "DRY_RUN: kubectl --context site-ctx -n larkmere-mutual create job", "DRY_RUN: wait for job/"} {
 		if !strings.Contains(r.Out, want) {
 			t.Errorf("want %q in:\n%s", want, r.Out)
 		}

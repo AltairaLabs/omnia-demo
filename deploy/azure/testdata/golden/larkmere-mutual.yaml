@@ -2433,6 +2433,11 @@ spec:
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 2
   jobTemplate:
+    # Every run's Job carries it, scheduled or made with `create job --from`:
+    # hack/publish-document.sh finds the active runs by it.
+    metadata:
+      labels:
+        app.kubernetes.io/name: memory-ingest
     spec:
       backoffLimit: 2
       template:

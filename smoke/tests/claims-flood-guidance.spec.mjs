@@ -24,14 +24,15 @@ import { wrotePage } from "../lib/publish.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
-// The editor's script, against the site's cluster. The ingest run it waits for
-// takes minutes, so it has its own generous timeout.
+// The editor's script, against the site's cluster. It may wait up to 12
+// minutes for a run already active, then up to 12 for its own, so it has its
+// own generous timeout.
 function publish(...args) {
   return execFileSync("bash", [path.join(repo, "hack/publish-document.sh"), ...args], {
     cwd: repo,
     env: { ...process.env, CONTEXT: kubeContext() },
     encoding: "utf8",
-    timeout: 15 * 60_000,
+    timeout: 25 * 60_000,
   });
 }
 

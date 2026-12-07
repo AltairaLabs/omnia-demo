@@ -30,9 +30,11 @@
 # (nothing is written, so nothing is re-embedded), and a DELETE of an absent
 # page answers 404; both still start and wait for a run, so a rerun after a
 # failed wait makes memory consistent (an unchanged crawl skips by content
-# hash, so it costs one quick run). The wait polls the run's Job every
-# PUBLISH_POLL_SECONDS (default 5) and stops at once when the Job has failed,
-# or after 12 minutes. DRY_RUN=1 prints each write instead of running it, and
+# hash, so it costs one quick run). Before starting its run it waits for any
+# memory-ingest run already active in the namespace to finish (at most 12
+# minutes), so a run that listed the intranet before the write cannot land
+# after it. The wait polls the run's Job every PUBLISH_POLL_SECONDS (default 5)
+# and stops at once when the Job has failed, or after 12 minutes. DRY_RUN=1 prints each write instead of running it, and
 # does not forward or contact anything.
 set -euo pipefail
 
@@ -140,7 +142,10 @@ case "$mode:$code" in
   publish:200)
     echo "==> $path is already published; checking memory is up to date"
     ;;
-  publish:201 | publish:204 | remove:204 | publish:dry | remove:dry) ;;
+  publish:201 | publish:204)
+    echo "==> wrote $path"
+    ;;
+  remove:204 | publish:dry | remove:dry) ;;
   remove:404)
     echo "==> $path is not published; checking memory is up to date"
     ;;
@@ -156,29 +161,64 @@ esac
 
 # --- wait until memory has it ------------------------------------------------
 
-echo "==> starting a memory-ingest run in $tenant"
-run "${KUBECTL[@]}" -n "$tenant" create job --from=cronjob/memory-ingest "$job"
+poll="${PUBLISH_POLL_SECONDS:-5}"
+tries=$((720 / poll))
 
-# wait_job: poll the Job until it has succeeded (0) or has the Failed condition
-# or runs out of time (1). `kubectl wait --for=condition=complete` would sit
-# out its whole timeout on a Job that has already failed.
-wait_job() {
-  local poll="${PUBLISH_POLL_SECONDS:-5}" tries st ok failed
-  tries=$((720 / poll))
+# poll_until <check>: run check every $poll seconds, at most 12 minutes, until
+# it returns 0 (done) or 1 (failed); 2 means not yet. Out of time is 1.
+poll_until() {
+  local rc
   for _ in $(seq 1 "$tries"); do
-    st="$("${KUBECTL[@]}" -n "$tenant" get job "$job" \
-      -o jsonpath='{.status.succeeded}/{.status.conditions[?(@.type=="Failed")].status}' 2>/dev/null || true)"
-    ok="${st%%/*}" failed="${st#*/}"
-    if [ "${ok:-0}" -ge 1 ] 2>/dev/null; then return 0; fi
-    if [ "$failed" = True ]; then return 1; fi
+    rc=0
+    "$1" || rc=$?
+    case "$rc" in 0 | 1) return "$rc" ;; esac
     sleep "$poll"
   done
   return 1
 }
 
+# no_active_run: 0 when no memory-ingest Job in the namespace has a pod
+# running, 2 while one does, 1 when the Jobs cannot be read. A Job created
+# from the CronJob (scheduled, or by `create job --from`) carries the
+# app.kubernetes.io/name label of the CronJob's jobTemplate.
+no_active_run() {
+  local jobs
+  jobs="$("${KUBECTL[@]}" -n "$tenant" get jobs -l app.kubernetes.io/name=memory-ingest \
+    -o jsonpath='{range .items[*]}{.metadata.name}={.status.active}{"\n"}{end}')" || return 1
+  if printf '%s\n' "$jobs" | grep -Eq '=[1-9][0-9]*$'; then return 2; fi
+  return 0
+}
+
+# job_done: 0 when the run's Job has succeeded, 1 when it has the Failed
+# condition, 2 otherwise. `kubectl wait --for=condition=complete` would sit out
+# its whole timeout on a Job that has already failed.
+job_done() {
+  local st ok failed
+  st="$("${KUBECTL[@]}" -n "$tenant" get job "$job" \
+    -o jsonpath='{.status.succeeded}/{.status.conditions[?(@.type=="Failed")].status}' 2>/dev/null || true)"
+  ok="${st%%/*}" failed="${st#*/}"
+  if [ "${ok:-0}" -ge 1 ] 2>/dev/null; then return 0; fi
+  if [ "$failed" = True ]; then return 1; fi
+  return 2
+}
+
+# A run already going may have listed the intranet before the write; if its
+# manifest landed after this one's, memory would forget a page just published
+# (or keep one just removed). So this run starts only once no other is active.
 if [ "${DRY_RUN:-0}" = 1 ]; then
-  echo "DRY_RUN: wait for job/$job to succeed (poll every ${PUBLISH_POLL_SECONDS:-5}s, at most 12m)"
-elif ! wait_job; then
+  echo "DRY_RUN: wait for active memory-ingest runs in $tenant to finish (poll every ${poll}s, at most 12m)"
+elif ! poll_until no_active_run; then
+  echo "could not see that no other memory-ingest run is active in $tenant (still active after 12m, or the Jobs could not be read); not starting another" >&2
+  "${KUBECTL[@]}" -n "$tenant" get jobs -l app.kubernetes.io/name=memory-ingest >&2 || true
+  exit 1
+fi
+
+echo "==> starting a memory-ingest run in $tenant"
+run "${KUBECTL[@]}" -n "$tenant" create job --from=cronjob/memory-ingest "$job"
+
+if [ "${DRY_RUN:-0}" = 1 ]; then
+  echo "DRY_RUN: wait for job/$job to succeed (poll every ${poll}s, at most 12m)"
+elif ! poll_until job_done; then
   echo "the memory-ingest run $job failed or did not complete in 12m; its last log lines:" >&2
   "${KUBECTL[@]}" -n "$tenant" logs "job/$job" --tail 20 2>&1 | sed 's/^/    /' >&2 || true
   exit 1
