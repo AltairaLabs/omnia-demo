@@ -67,7 +67,10 @@ React staff intranet in Wrenmoor Energy's public site.
 
 It is a stand-in for the company's document system (no sign-in, no editors, no
 versions; see `intranet.go` and `docs/stand-ins.md`), so it is **never routed
-publicly**: only the publish tooling and memory-ingestion should reach it.
+publicly** (the chart has no HTTPRoute for it). Its NetworkPolicy admits only
+memory-ingest where the Workspace does not isolate; under isolation (the
+default) every in-namespace pod except sandboxes can reach it, and only the
+absence of an arbitrary HTTP tool on any agent keeps agents out.
 
 | Route | |
 |---|---|

@@ -84,8 +84,7 @@ hack/publish-document.sh --remove flood-claims larkmere-mutual member-guidance
   which is demo 3's whole point. Rules belong to the ToolPolicy; what the
   assessor reads is what it may tell a member.
 - `memory.enabled` (Larkmere profile): the society's documents
-  (`memory-documents/larkmere-mutual/`), seeded into the tenant's private Blob
-  container by `make memory` and ingested by the hourly `memory-ingest`
-  CronJob. None of them covers flood.
+  (`services/demo-sites/intranet/larkmere-mutual/`, the seed pages of Larkmere's
+  intranet), crawled by the hourly `memory-ingest` CronJob. None of them covers flood.
 - The flood claim `LM-40751` in the claims stub, and its `/policy/claim-peril`
   lookup for the policy.

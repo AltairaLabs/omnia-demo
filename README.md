@@ -18,14 +18,12 @@ documents its prerequisites and can be enabled or disabled through values.
   memory seeder.
 - [`docs/testing-agents.md`](docs/testing-agents.md) — the PromptArena kits
   that measure every demo agent, and turning a bad live session into a scenario.
-- [`memory-ingestion/`](memory-ingestion/) — a public Azure Blob source
-  connector that sends documents to Omnia institutional memory.
-- [`memory-documents/`](memory-documents/) — each company's synthetic documents,
-  one directory per tenant. `make memory` seeds them into that tenant's
-  private Blob container.
+- [`memory-ingestion/`](memory-ingestion/) — an example ingestion adapter
+  (Source, Extract, Ingest) that crawls a company intranet and sends its pages
+  to Omnia institutional memory.
 - [`charts/omnia-demo/`](charts/omnia-demo/) — the Helm add-on that deploys the
   demos, one release per tenant, with the memory ingestion example (a CronJob
-  that reads the tenant's Blob container).
+  that crawls the tenant's company intranet, an in-cluster stand-in).
 
 - [`profiles/`](profiles/) — values for the demo tenants (one Workspace per
   company in the cast). They are the same on every cloud: they name model
@@ -49,7 +47,6 @@ hack/personal-agent-keys.sh             # ... then its keys
 make demos                        # every tenant (larkmere-mutual, wrenmoor-energy, ellens-assistant, halvern-partners, halvern-research)
 make demos TENANTS=larkmere-mutual
 make poppy                  # DNS records and the Key Vault key (after demos: it reads the tenants' identities)
-make memory                 # the company documents (optional; needs a memory block)
 make builder                      # the Arena builder, in Halvern Partners
 ```
 

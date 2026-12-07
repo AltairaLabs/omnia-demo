@@ -84,7 +84,7 @@ metadata:
 # What this workspace offers whoever installs into it; demos pick Providers by
 # name. cloudIdentity is the cloud block of the Workspace's cloud identity
 # (spec.cloudIdentities[].azure). nativeIdentity is what a pod that keeps its
-# own workload identity carries (privacy-api, memory-ingest): the
+# own workload identity carries (privacy-api): the
 # ServiceAccount annotations and the pod labels.
 {{- $cloudIdentity := dict "azure" (dict "tenantID" (toString .Values.identity.tenantId) "clientID" (toString .Values.identity.clientId)) }}
 {{- $nativeIdentity := dict "serviceAccountAnnotations" (dict "azure.workload.identity/client-id" (toString .Values.identity.clientId) "azure.workload.identity/tenant-id" (toString .Values.identity.tenantId)) "podLabels" (dict "azure.workload.identity/use" "true") }}

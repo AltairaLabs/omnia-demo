@@ -413,52 +413,65 @@ what sits behind and beside it.
 - **Real system:** several identities per tenant, each with the least rights
   one workload needs, named by the Provider or tool that uses it.
 - **Downstream:** every agent in a tenant can use whatever the one identity
-  can, the models today. Two workloads keep a native workload identity instead:
-  privacy-api (it uses the Key Vault key) and memory-ingest (it reads the Blob
-  container). An agent that has native identity on a cloud may not also use a
-  cloud identity on it; the operator refuses the reference.
+  can, the models today. One workload keeps a native workload identity instead:
+  privacy-api (it uses the Key Vault key). An agent that has native identity on
+  a cloud may not also use a cloud identity on it; the operator refuses the
+  reference.
 
-### The company's document store (`memory-documents/`, `deploy/azure/memory.sh`, `templates/ingest.yaml`)
+### The company's document store (`services/demo-sites/intranet.go`, `templates/intranet.yaml`, `templates/ingest.yaml`)
 
-- **Fakes:** a company's own document store (a SharePoint site, a DMS, a file
-  share) and the people who keep it. It is a private Blob container per
-  tenant, `<tenant>-documents`, that `make memory` seeds from synthetic
-  Markdown in `memory-documents/<tenant>/`, in a storage account the installer
-  brings. The connector that reads it is the repo's example
-  (`memory-ingestion/`), run by the `memory-ingest` CronJob (hourly) with the
-  tenant's native workload identity (the CronJob's own ServiceAccount, not the
-  Workspace's cloud identity).
-- **Real system:** the customer's own source, owned and edited by the
-  company, read by a connector the company runs with its own identity and
-  rights on that source.
+- **Fakes:** a company's own document system (a wiki, a SharePoint site, a
+  DMS) and the people who keep it. It is the `intranet` Deployment, the
+  demo-sites binary in `--intranet` mode: server-rendered pages in folders
+  (Larkmere's `handbook/`, Wrenmoor's `field-manuals/`). The seed pages are
+  Markdown baked into the image; pages published later live on a PVC. The
+  connector that reads it is the repo's example adapter
+  (`memory-ingestion/`: a Source, a crawler, and an Extractor, HTML to
+  Markdown), run by the `memory-ingest` CronJob (hourly). It sends memory-api
+  only what changed, under the memory source `intranet`, and a run completes
+  only once memory-api's embedding backlog is empty.
+- **Real system:** the customer's own document system, with sign-in, named
+  editors, page versions and an audit trail, read by a connector the company
+  runs with a service account's read access, and only what that account may
+  see. A different system is a different Source and Extractor in the adapter;
+  the Ingest step does not change.
 - **Downstream:**
-  - **The seeder is the document owner.** `make memory` uploads changed
-    files and deletes blobs that have no file, so the repo, not a person, is
-    the source of truth. Editing a document means editing the file and seeding
-    again.
-  - **The grant is ours.** The tenant's identity holds `Storage Blob Data
-    Reader` on its own container only, granted by the same script. A real
-    company grants its connector read on its source. The grant goes to the
-    tenant's one cloud identity, the same one that calls the models, so the
-    connector's access is the tenant's, not its own; a real connector would
-    have an identity of its own. A new grant takes a few
-    minutes to apply, so the first run waits for a second `make memory`.
-  - **A document's folder is part of its identity.** Subfolders of
-    `memory-documents/<tenant>/` become blob folders, and the document's URL
-    carries them. The claims agents' access filter reads a `/member-guidance/`
-    folder in that URL.
+  - **Nobody signs in.** Anything that can reach the listener can read,
+    publish (PUT) or delete (DELETE) a page, and a published page is crawled
+    into institutional memory. The platform sees no author and no version
+    history for what it ingests.
+  - **What limits access is thinner than the NetworkPolicy suggests.** The
+    `intranet` NetworkPolicy admits only memory-ingest where the Workspace
+    does not isolate its namespace. Under Workspace isolation (the default)
+    the Workspace's own policy also admits every in-namespace pod except
+    sandboxes, and policies add up, so ours narrows nothing there. What stands
+    between agents and the intranet is that no agent has an arbitrary HTTP
+    tool; give one that and it can publish. There is no HTTPRoute: the intranet
+    is never served outside the namespace. The operator publishes through
+    `kubectl port-forward`, which does not pass through the policy.
+  - **The PVC is the only copy of published pages.** Delete it and they are
+    gone; the seed pages come back with the image. A published page shadows a
+    seed page of the same path, and deleting it shows the seed page again.
+  - **Per-reader permissions do not reach memory.** The crawl is
+    unauthenticated, so memory holds what the crawler could read, not what a
+    given reader could. The claims agents' access filter reads a
+    `/member-guidance/` folder in the document's URL: that filter, not the
+    intranet, governs what memory shows them.
+  - **A document's folder is part of its identity.** The document's URL
+    carries its folder, and the claims filter keys on it.
   - **Publishing is a script.** `hack/publish-document.sh` stands in for an
-    editor adding a page to the company's intranet: it PUTs one file to a folder
-    through a port-forward (the intranet has no sign-in on writes; a real one
-    would authenticate the editor), starts an ingest run and waits for it.
-    `--remove` takes the page away again, which is the reset.
+    editor adding a page to the company's intranet: it PUTs one file to a
+    folder through a port-forward, starts an ingest run and waits until memory
+    can find the page. `--remove` takes the page away again, which is the
+    reset. Seed pages cannot be removed this way.
   - **Ingestion is hourly, not live.** A change in the source reaches memory
-    on the next run; `make memory` starts one at once.
-  - **An empty container forgets everything.** The connector's list of what
-    the source holds is the truth, so an empty one removes every document.
-    The seeding script refuses to run from an empty directory.
-  - **No memory block, no memory.** Without `azure.memory` in `site.yaml` there is
-    no container and memory is off for every tenant.
+    on the next run; the publish script starts one at once.
+  - **An empty crawl forgets everything.** The adapter's list of what the
+    source holds is the truth, so a genuinely empty one removes every document.
+    A crawl cut off at `CRAWL_MAX_PAGES` fails the run with nothing sent, so a
+    truncated listing cannot do the same.
+  - **No memory block, no memory.** With `memory.enabled` off in the profile
+    there is no intranet and no ingest.
 
 ## Not yet audited
 

@@ -2,7 +2,7 @@
 #
 # Wrenmoor Energy's field-service copilot. Engineers in vans ask about
 # procedures; the answers come from the field manuals, ingested as
-# institutional memory (memory-documents/wrenmoor-energy/).
+# institutional memory (the field-manuals/ pages of Wrenmoor's intranet).
 #
 # The copilot looks the manuals up with memory__recall, a tool call, rather
 # than having passages pasted into its prompt by ambient retrieval. The lookup

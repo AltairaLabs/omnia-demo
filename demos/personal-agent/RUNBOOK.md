@@ -100,14 +100,9 @@ already has the demos you can skip what's done.
    ```bash
    make poppy
    ```
-8. **Larkmere's documents**, so the claims desk has its procedures. After the
-   last `make demos` (the CronJob comes from it), seed them and start the
-   first ingest run:
-   ```bash
-   make memory
-   ```
-   The first run for a tenant grants its identity read access, which takes a
-   few minutes to apply: run `make memory` again then. To give the
+8. **Larkmere's documents**, so the claims desk has its procedures. `make
+   demos` already deployed Larkmere's intranet with its seed pages and the
+   `memory-ingest` CronJob that crawls it hourly. To give the
    claims desk its guidance, publish the flood document to Larkmere's
    intranet under `member-guidance` (the script returns once memory can find
    it):

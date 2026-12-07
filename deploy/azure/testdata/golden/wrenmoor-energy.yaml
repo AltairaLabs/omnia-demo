@@ -32,8 +32,8 @@ spec:
 # in the namespace, and sends memory-api only what changed. It holds no cloud
 # credential.
 #
-# It is a CronJob, not a Helm hook: an upgrade never runs it. `make memory`
-# starts one run at once with
+# It is a CronJob, not a Helm hook: an upgrade never runs it.
+# hack/publish-document.sh starts one run at once with
 # `kubectl create job --from=cronjob/memory-ingest`.
 apiVersion: v1
 kind: ServiceAccount
@@ -2033,7 +2033,7 @@ spec:
 # Source: omnia-demo/templates/field-service.yaml
 # Wrenmoor Energy's field-service copilot. What it knows comes from the field
 # manuals in institutional memory, which the memory job ingests (memory.enabled,
-# from the tenant's Blob container, seeded from memory-documents/wrenmoor-energy/). It looks them up with
+# crawled from the tenant's intranet, whose field-manuals/ folder holds them). It looks them up with
 # memory__recall, so each lookup is a tool call on the session record.
 #
 # Without the documents in memory the copilot still runs, and says the manuals

@@ -44,8 +44,8 @@ automountServiceAccountToken: false
 # in the namespace, and sends memory-api only what changed. It holds no cloud
 # credential.
 #
-# It is a CronJob, not a Helm hook: an upgrade never runs it. `make memory`
-# starts one run at once with
+# It is a CronJob, not a Helm hook: an upgrade never runs it.
+# hack/publish-document.sh starts one run at once with
 # `kubectl create job --from=cronjob/memory-ingest`.
 apiVersion: v1
 kind: ServiceAccount

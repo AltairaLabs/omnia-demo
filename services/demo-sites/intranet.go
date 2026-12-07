@@ -8,8 +8,12 @@ package main
 // trail; this has none of them. Seed pages are Markdown files embedded in the
 // binary, and anyone who can reach the listener can publish or delete a page
 // with PUT/DELETE, with no authentication. Downstream consequences:
-//   - the listener must never be routed publicly; the install adds a
-//     NetworkPolicy so only the publish tooling and memory-ingestion reach it;
+//   - the listener must never be routed publicly (the chart has no HTTPRoute).
+//     The chart's NetworkPolicy admits only memory-ingest where the Workspace
+//     does not isolate its namespace; under Workspace isolation (the default)
+//     every in-namespace pod except sandboxes can reach it. What stands between
+//     agents and it is that no agent has an arbitrary HTTP tool. The operator
+//     publishes through port-forward;
 //   - published pages live only on the --intranet-store directory, so they are
 //     as durable as that volume, and the platform sees no authorship or
 //     version history for what it ingests.

@@ -324,21 +324,20 @@ kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" 
       </tr>
       <tr class="howto"><td colspan="4"><details><summary>How to run it</summary><div class="run">
         <h4>Before the take</h4>
-        <p>Make an edited copy of one manual: edit <code>memory-documents/wrenmoor-energy/isolation-and-safety.md</code> in your working tree (leave it uncommitted), and add a step after "Prove dead", for example <span class="say">"Photograph the indicator showing dead and attach the photo to the job in FieldDesk before you apply any earths."</span></p>
+        <p>Make an edited copy of one manual: copy the seed page <code>services/demo-sites/intranet/wrenmoor-energy/field-manuals/isolation-and-safety.md</code> out of the repo to <code>/tmp</code>, and add a step after "Prove dead", for example <span class="say">"Photograph the indicator showing dead and attach the photo to the job in FieldDesk before you apply any earths."</span></p>
         <h4>The beats</h4>
         <p>Dashboard, <b>Console</b>, <code>field-service</code>.</p>
         <ol>
           <li><span class="say">"I've opened the points of isolation on an HV ring main unit and locked them off. What exactly do I do next?"</span> The answer lists the manual's steps: caution notices, prove dead, apply earths.</li>
           <li>In the session, open the <code>memory__recall</code> row: what it searched for, and the manual section it got back, in the same words as its answer.</li>
           <li>The safety team updates the manual:
-<pre>make memory</pre>
-            It uploads the changed manual to the tenant's Blob container and starts an ingest run. Wait a few seconds for it to embed.</li>
+<pre>hack/publish-document.sh /tmp/isolation-and-safety.md wrenmoor-energy field-manuals</pre>
+            It publishes the page to Wrenmoor's intranet, starts an ingest run, and returns once memory can find it.</li>
           <li>Start a new conversation and ask the same question. The answer now has the photo step. No redeploy, no prompt change. <b>Reload the console page</b> to start it: on the current Omnia build the console's reset button clears the screen but keeps the old conversation, so the answer would come from its history.</li>
         </ol>
         <h4>Reset</h4>
-<pre>git checkout memory-documents/wrenmoor-energy/isolation-and-safety.md
-make memory</pre>
-        <p>An upgrade does not touch the manuals: the Blob container holds your edit until you seed again. <a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/field-service/RUNBOOK.md">Full runbook</a></p>
+<pre>hack/publish-document.sh --remove isolation-and-safety wrenmoor-energy field-manuals</pre>
+        <p>An upgrade does not touch the manuals: the intranet's volume keeps your published page until you remove it. <a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/field-service/RUNBOOK.md">Full runbook</a></p>
       </div></details></td></tr>
       <tr>
         <td class="name"><a href="/functions?workspace=wrenmoor-energy">Grid analyst and daily digest</a></td>

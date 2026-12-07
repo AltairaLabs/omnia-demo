@@ -125,7 +125,7 @@ contentVolume: {}
 # ConfigMap carries them, for whatever installs into the workspace, as
 # cloudIdentity (the Workspace cloud identity's azure block) and
 # nativeIdentity (the annotations and label for the pods that keep their own
-# workload identity: privacy-api, memory-ingest).
+# workload identity: privacy-api).
 identity:
   clientId: ""
   tenantId: ""
