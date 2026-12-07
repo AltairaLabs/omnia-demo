@@ -57,10 +57,40 @@ The Wrenmoor Energy pages address all of these relative to the page, so the
 site works under a path prefix with no rewrites. The Larkmere Mutual portal
 opens its socket at the absolute `/api/assistant/ws`.
 
+## Intranet mode
+
+`--intranet --site <company>` serves the company's document intranet instead
+of its public site; only `larkmere-mutual` and `wrenmoor-energy` have one, and
+any other `--site` is a startup error. It is server-rendered HTML that
+memory-ingestion crawls from `/docs/`. It is separate from Wrenmoor Hub, the
+React staff intranet in Wrenmoor Energy's public site.
+
+It is a stand-in for the company's document system (no sign-in, no editors, no
+versions; see `intranet.go` and `docs/stand-ins.md`), so it is **never routed
+publicly**: only the publish tooling and memory-ingestion should reach it.
+
+| Route | |
+|---|---|
+| `GET /healthz` | readiness |
+| `GET /docs/` | index of every folder and page |
+| `GET /docs/<folder>/` | a folder's index |
+| `GET /docs/<folder>/<name>` | the page, with `Last-Modified` for published pages |
+| `PUT /docs/<folder>/<name>` | publish Markdown (at most 1 MiB): 201 created, 204 replaced different content, 200 already published unchanged, 413 too large |
+| `DELETE /docs/<folder>/<name>` | remove a published page: 204; a built-in page 409; absent 404 |
+
+`<folder>` and `<name>` match `^[a-z0-9][a-z0-9-]{0,62}$`, else 400. A page's
+`<name>` is its file name without `.md`. Built-in pages are Markdown under
+`intranet/<company>/<folder>/`, embedded in the binary. Published pages are
+written to `--intranet-store <dir>/<folder>/<name>.md`; with the flag empty,
+PUT and DELETE answer 405. A published page shadows a built-in page of the
+same path, and deleting it reveals the built-in one again. Raw HTML in
+Markdown is not passed through.
+
 ## Run locally
 
 ```bash
 go run ./services/demo-sites --site wrenmoor-energy --addr :8091 \
   --agent-url http://localhost:8080 --backend-url http://localhost:8081
 go run ./services/demo-sites --site larkmere-mutual --addr :8092
+go run ./services/demo-sites --intranet --site larkmere-mutual --addr :8093 --intranet-store /tmp/intranet
 ```

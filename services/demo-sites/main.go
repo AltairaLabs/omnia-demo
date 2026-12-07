@@ -63,7 +63,21 @@ func main() {
 	flag.StringVar(&eu.workspace, "enduser-workspace", "", "the member's Omnia Workspace")
 	flag.StringVar(&eu.audience, "enduser-audience", "",
 		"the aud of the member's end-user token: the Workspace's spec.endUserAuth.oidc.audience, never an agent's")
+	intranetMode := flag.Bool("intranet", false,
+		"serve the company's document intranet (at /docs/) instead of its public site; --site names the company. Never route it publicly")
+	intranetStore := flag.String("intranet-store", "",
+		"with --intranet: the directory published pages are written to; empty: publishing is off (PUT and DELETE answer 405)")
 	flag.Parse()
+
+	if *intranetMode {
+		h, err := newIntranet(*name, *intranetStore)
+		if err != nil {
+			log.Fatalf("intranet: %v", err)
+		}
+		log.Printf("demo-sites: serving the %s intranet on %s (store %q)", *name, *addr, *intranetStore)
+		listen(&http.Server{Addr: *addr, Handler: h, ReadHeaderTimeout: 10 * time.Second})
+		return
+	}
 
 	b, err := lookupBrand(*name, m)
 	if err != nil {
@@ -80,12 +94,11 @@ func main() {
 		log.Fatalf("server: %v", err)
 	}
 
-	srv := &http.Server{
-		Addr:              *addr,
-		Handler:           handler,
-		ReadHeaderTimeout: 10 * time.Second,
-	}
 	log.Printf("demo-sites: serving %s on %s (entry %s, agent %s)", b.dir, *addr, b.index, *agent)
+	listen(&http.Server{Addr: *addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second})
+}
+
+func listen(srv *http.Server) {
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatalf("server: %v", err)
 	}

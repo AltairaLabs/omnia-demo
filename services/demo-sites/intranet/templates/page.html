@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} — {{.Company}} intranet</title>
+<style>
+  body { font: 16px/1.55 system-ui, sans-serif; margin: 0; color: #1d2530; }
+  header { background: #1d2530; color: #fff; padding: .8rem 1.5rem; font-weight: 600; }
+  .layout { display: flex; gap: 2rem; max-width: 62rem; margin: 0 auto; padding: 1rem 1.5rem; }
+  nav ul { list-style: none; padding: 0; margin: 0; }
+  nav.folders { min-width: 12rem; }
+  nav.crumbs { font-size: .9rem; margin-bottom: 1rem; }
+  main { flex: 1; min-width: 0; }
+  footer { border-top: 1px solid #d5dae1; color: #5b6573; font-size: .85rem; padding: 1rem 1.5rem; text-align: center; }
+  pre, code { background: #f2f4f7; }
+  pre { padding: .8rem; overflow-x: auto; }
+  table { border-collapse: collapse; }
+  td, th { border: 1px solid #d5dae1; padding: .3rem .6rem; }
+</style>
+</head>
+<body>
+<header>{{.Company}} intranet</header>
+<div class="layout">
+<nav class="folders" aria-label="Folders">
+<ul>
+<li><a href="/docs/">All documents</a></li>
+{{range .Folders}}<li><a href="{{.URL}}">{{.Label}}</a></li>
+{{end}}</ul>
+</nav>
+<div style="flex:1;min-width:0">
+<nav class="crumbs" aria-label="Breadcrumb">
+{{range $i, $c := .Crumbs}}{{if $i}} / {{end}}{{if $c.URL}}<a href="{{$c.URL}}">{{$c.Label}}</a>{{else}}{{$c.Label}}{{end}}{{end}}
+</nav>
+<main>
+{{if .Body}}{{.Body}}{{else}}<h1>{{.Title}}</h1>
+{{range .Sections}}{{if .URL}}<h2><a href="{{.URL}}">{{.Label}}</a></h2>{{end}}
+<ul>
+{{range .Pages}}<li><a href="{{.URL}}">{{.Label}}</a></li>
+{{end}}</ul>
+{{else}}<p>No documents yet.</p>
+{{end}}{{end}}
+</main>
+</div>
+</div>
+<footer>Internal — {{.Company}} staff only</footer>
+</body>
+</html>
