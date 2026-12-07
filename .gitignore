@@ -48,3 +48,6 @@ deploy/azure/testdata/site-ours.yaml
 
 # Local plan and spec docs (superpowers). Not for the public repo.
 docs/superpowers/
+
+# go build output of the memory-ingestion example
+/memory-ingestion/memory-ingestion

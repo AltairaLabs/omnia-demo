@@ -139,3 +139,24 @@ func TestByTypeChoosesOnMediaTypeIgnoringParams(t *testing.T) {
 		t.Error("no extractor and no default should be an error")
 	}
 }
+
+func TestForgetSendsEmptyManifestForNamedSourceOnly(t *testing.T) {
+	rec := newRecorder(t)
+	cfg := config{memoryURL: rec.srv.URL, workspace: "ws", source: "intranet", forgetSource: "wrenmoor-field-procedures"}
+	if err := forget(context.Background(), cfg, rec.srv.Client(), quietLog()); err != nil {
+		t.Fatalf("forget: %v", err)
+	}
+	if len(rec.reqs) != 1 {
+		t.Fatalf("posts = %d, want 1", len(rec.reqs))
+	}
+	req := rec.reqs[0]
+	if req.Source != "wrenmoor-field-procedures" || req.WorkspaceID != "ws" {
+		t.Errorf("source %q workspace %q", req.Source, req.WorkspaceID)
+	}
+	if req.Documents == nil || len(req.Documents) != 0 {
+		t.Errorf("documents = %v, want an empty array", req.Documents)
+	}
+	if req.Present == nil || req.Present.Kind != "document" || req.Present.Keys == nil || len(req.Present.Keys) != 0 {
+		t.Errorf("present = %+v, want kind document with empty keys", req.Present)
+	}
+}

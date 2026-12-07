@@ -96,3 +96,23 @@ func TestLoadConfigDir(t *testing.T) {
 		t.Fatalf("loadConfig with SOURCE_DIR: %v", err)
 	}
 }
+
+func TestDirSourceOversizedFileStaysInManifest(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ok.md"), []byte("ok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "big.md"), make([]byte, maxObjectBytes+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec := newRecorder(t)
+	cfg := config{memoryURL: rec.srv.URL, workspace: "ws", source: "fixtures"}
+	src := dirSource{dir: dir, source: "fixtures"}
+	if err := run(context.Background(), src, byType{"": passthrough{}}, cfg, rec.srv.Client(), quietLog()); err != nil {
+		t.Fatalf("run: %v", err)
+	}
+	req := rec.reqs[0]
+	if len(req.Documents) != 1 || len(req.Present.Keys) != 2 {
+		t.Fatalf("documents %d keys %d, want 1 and 2", len(req.Documents), len(req.Present.Keys))
+	}
+}

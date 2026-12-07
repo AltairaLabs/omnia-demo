@@ -38,3 +38,19 @@ func TestHiddenSkipsDotSegments(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadConfigForgetNeedsOnlyCoreSettings(t *testing.T) {
+	for _, name := range []string{"MEMORY_API_URL", "WORKSPACE_ID", "SOURCE_DIR", "FORGET_SOURCE", "MEMORY_SOURCE"} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("FORGET_SOURCE", "old")
+	if _, err := loadConfig(); err == nil {
+		t.Fatal("forget mode still needs MEMORY_API_URL and WORKSPACE_ID")
+	}
+	t.Setenv("MEMORY_API_URL", "http://memory")
+	t.Setenv("WORKSPACE_ID", "ws")
+	c, err := loadConfig()
+	if err != nil || c.forgetSource != "old" || c.source != "intranet" {
+		t.Fatalf("loadConfig = %+v, %v; want forget mode, default source intranet", c, err)
+	}
+}
