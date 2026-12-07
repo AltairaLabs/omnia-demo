@@ -38,9 +38,12 @@ The copilot is an internal tool: drive it from the dashboard console (Console,
    ```
    Removing the published page shows the seed page again.
 
-Verified live 2026-11-12 with `memory__recall`: before the edit, the steps
-quoted from the manual; after, the same answer with the photo step, word for
-word, from the re-ingested section.
+Verified live 2026-11-12 with `memory__recall` on the earlier Blob path:
+before the edit, the steps quoted from the manual; after, the same answer
+with the photo step, word for word, from the re-ingested section. On the
+intranet, the copilot's recall from the crawled manuals is verified (make
+smoke, 2026-12-07) and publishing a page is verified for the flood guidance;
+this edit beat itself has not been re-run on the intranet.
 
 ## Gotchas
 

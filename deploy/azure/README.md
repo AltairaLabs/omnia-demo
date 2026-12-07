@@ -217,14 +217,15 @@ after a deploy. A demo is `verified` only with a run behind it, in the form
 | Demo | Azure |
 | --- | --- |
 | pii-chat (Larkmere) | unverified |
-| claims-triage (Larkmere) | verified (make smoke, 2026-12-04, 0.0.0-dev.14bf9e8c7017) |
+| claims-triage (Larkmere) | verified (make smoke, 2026-12-07, 0.0.0-dev.56d16ece7f79) |
+| claims-triage flood guidance, published to the intranet (Larkmere) | verified (make smoke, 5 of 5, 2026-12-07, 0.0.0-dev.56d16ece7f79) |
 | card-line (Larkmere) | unverified |
 | wren (Wrenmoor) | unverified |
-| analyst-workbench (Wrenmoor) | verified (make smoke, 2026-12-04, 0.0.0-dev.14bf9e8c7017) |
-| field-service (Wrenmoor) | verified (make smoke, 2026-12-04, 0.0.0-dev.14bf9e8c7017) |
-| mortgage-underwriting | verified (make smoke, 2026-12-04, 0.0.0-dev.14bf9e8c7017) |
+| analyst-workbench (Wrenmoor) | verified (make smoke, 2026-12-04, 0.0.0-dev.14bf9e8c7017); failed 2026-12-07: the SandboxClass's NetworkPolicy probe is inconclusive (`NetworkPolicyEnforced=False`), so no sandbox binds |
+| field-service (Wrenmoor) | verified (make smoke, 2026-12-07, 0.0.0-dev.56d16ece7f79) |
+| mortgage-underwriting | verified (make smoke, 2026-12-07, 0.0.0-dev.56d16ece7f79) |
 | data-analyst | unverified |
-| incident-agent | verified (make smoke, 2026-12-04, 0.0.0-dev.14bf9e8c7017) |
+| incident-agent | verified (make smoke, 2026-12-07, 0.0.0-dev.56d16ece7f79) |
 | research (Halvern Research) | unverified |
 | build-loop (Halvern Partners) | unverified |
 | personal-agent (Ellen's assistant, Poppy) | unverified |
