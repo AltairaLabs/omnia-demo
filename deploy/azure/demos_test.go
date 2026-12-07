@@ -223,7 +223,7 @@ func TestEveryTenantDeclaresModelsIdentity(t *testing.T) {
 		t.Skip("helm not installed")
 	}
 	root, _ := filepath.Abs("../..")
-	native := map[string]bool{"ServiceAccount/privacy-identity": true, }
+	native := map[string]bool{"ServiceAccount/privacy-identity": true}
 	for _, tenant := range demoTenants {
 		d := decodeDocs(t, lintRender(t, root, tenant))
 		ws := d["Workspace/"+tenant]
