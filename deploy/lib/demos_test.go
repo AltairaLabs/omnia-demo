@@ -84,8 +84,9 @@ func TestDemosOrder(t *testing.T) {
 		!(tenantAt < valuesAt && valuesAt < beforeAt && beforeAt < chartAt && chartAt < afterAt) {
 		t.Fatalf("order tenant=%d values=%d before=%d chart=%d after=%d: %v", tenantAt, valuesAt, beforeAt, chartAt, afterAt, log)
 	}
-	if afterAt != len(log)-1 {
-		t.Errorf("nothing runs after cloud_after_chart: %v", log)
+	// Only the memory tenant's first crawl follows cloud_after_chart.
+	if afterAt != len(log)-2 || !strings.Contains(log[len(log)-1], " create job memory-ingest-deploy-") {
+		t.Errorf("only the first memory crawl runs after cloud_after_chart: %v", log)
 	}
 	chart := log[chartAt]
 	for _, s := range []string{"-n larkmere-mutual", "profiles/common.yaml", "profiles/larkmere-mutual.yaml",
@@ -140,6 +141,69 @@ func TestDemosHookFailureStops(t *testing.T) {
 		if indexOf(log, "upgrade --install larkmere-mutual ") >= 0 {
 			t.Errorf("%s failed, yet the chart installed: %v", hook, log)
 		}
+	}
+}
+
+// A tenant whose profile turns memory on gets its first crawl once the chart
+// and cloud_after_chart have succeeded: one Job from the memory-ingest
+// CronJob, on the site's context and in the tenant's namespace, not waited for.
+func TestDemosStartsFirstMemoryCrawl(t *testing.T) {
+	r := scripttest.RunFull(t, inTree(".", demosRun), nil, nil)
+	if r.Err != nil {
+		t.Fatal(r.Err, r.Out)
+	}
+	chartAt := indexOf(r.Log, "upgrade --install larkmere-mutual ")
+	afterAt := indexOf(r.Log, "hook cloud_after_chart larkmere-mutual")
+	jobAt := indexOf(r.Log, "kubectl --context kind-demo -n larkmere-mutual create job memory-ingest-deploy-", "--from=cronjob/memory-ingest")
+	if chartAt < 0 || afterAt < 0 || jobAt < 0 || !(chartAt < afterAt && afterAt < jobAt) {
+		t.Fatalf("want the crawl after the chart and cloud_after_chart (chart=%d after=%d job=%d): %v", chartAt, afterAt, jobAt, r.Log)
+	}
+	if indexOf(r.Log, " wait") >= 0 || indexOf(r.Log, " logs ") >= 0 {
+		t.Errorf("the crawl is started, not waited for: %v", r.Log)
+	}
+	if !strings.Contains(r.Out, "kubectl --context kind-demo -n larkmere-mutual logs -f job/memory-ingest-deploy-") {
+		t.Errorf("want one line telling how to follow the crawl:\n%s", r.Out)
+	}
+}
+
+// A tenant whose profile leaves memory off gets no crawl.
+func TestDemosNoCrawlWithoutMemory(t *testing.T) {
+	script := `cp -RL ../../profiles ../../profiles-off; yq -i '.memory.enabled = false' ../../profiles-off/larkmere-mutual.yaml
+export CHART=../../charts/omnia-demo PROFILE_DIR=../../profiles-off
+bash ./demos.sh larkmere-mutual`
+	r := scripttest.RunFull(t, inTree(".", script), nil, nil)
+	if r.Err != nil {
+		t.Fatal(r.Err, r.Out)
+	}
+	if indexOf(r.Log, "upgrade --install larkmere-mutual ") < 0 {
+		t.Fatalf("the chart did not install: %v", r.Log)
+	}
+	if indexOf(r.Log, "create job") >= 0 || strings.Contains(r.Out, "memory crawl") {
+		t.Errorf("no crawl for a tenant without memory: %v\n%s", r.Log, r.Out)
+	}
+}
+
+// A failed install starts no crawl.
+func TestDemosChartFailureStartsNoCrawl(t *testing.T) {
+	log, _, err := scripttest.Run(t, inTree(".", demosRun), map[string]string{
+		"FAKE_FAIL": "helm * upgrade --install larkmere-mutual *",
+	}, nil)
+	if err == nil || indexOf(log, "create job") >= 0 {
+		t.Errorf("want a failure and no crawl: %v %v", err, log)
+	}
+}
+
+// DRY_RUN prints the crawl's Job instead of creating it.
+func TestDemosDryRunPrintsFirstCrawl(t *testing.T) {
+	r := scripttest.RunFull(t, inTree(".", demosRun), map[string]string{"DRY_RUN": "1"}, nil)
+	if r.Err != nil {
+		t.Fatal(r.Err, r.Out)
+	}
+	if indexOf(r.Log, "create job") >= 0 {
+		t.Errorf("a dry run must not create the Job: %v", r.Log)
+	}
+	if !strings.Contains(r.Out, "DRY_RUN: kubectl --context kind-demo -n larkmere-mutual create job memory-ingest-deploy-") {
+		t.Errorf("want the crawl's Job printed:\n%s", r.Out)
 	}
 }
 

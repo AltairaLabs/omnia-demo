@@ -103,8 +103,12 @@ func TestDemosAzureOrder(t *testing.T) {
 	if tenantAt < 0 || cmAt < 0 || demoAt < 0 || idAt < 0 || !(tenantAt < cmAt && cmAt < idAt && idAt < demoAt) {
 		t.Fatalf("order tenant=%d configmap=%d identity=%d demo=%d: %v", tenantAt, cmAt, idAt, demoAt, log)
 	}
-	if count(log[demoAt+1:], "helm") != 0 || count(log[demoAt+1:], "create") != 0 {
-		t.Errorf("only the prune runs after the chart: %v", log[demoAt+1:])
+	// After the chart: the prune, then (memory tenant) the first crawl, the
+	// only thing created.
+	after := log[demoAt+1:]
+	if count(after, "helm") != 0 || count(after, "create") != 1 ||
+		!strings.Contains(after[len(after)-1], "-n larkmere-mutual create job memory-ingest-deploy-") {
+		t.Errorf("only the prune and the first crawl run after the chart: %v", after)
 	}
 	for _, s := range []string{"profiles/common.yaml", "profiles/larkmere-mutual.yaml",
 		"--set namespace=larkmere-mutual", "--wait --timeout 10m"} {

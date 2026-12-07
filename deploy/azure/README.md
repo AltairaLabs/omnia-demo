@@ -88,8 +88,10 @@ running session-api, memory-api and privacy-api pods don't pick up
    the removal of the old per-agent trust (`identity.sh --prune`). `make demos
    TENANTS=larkmere-mutual` does one. For a tenant whose profile sets
    `memory.enabled`, it also deploys the company's intranet and the
-   `memory-ingest` CronJob that crawls it into memory: nothing else to run for
-   memory (the `make storage` and `make memory` targets are gone).
+   `memory-ingest` CronJob that crawls it into memory hourly, and starts the
+   first crawl at once (it prints the command to follow it; it does not wait
+   for it): nothing else to run for memory (the `make storage` and
+   `make memory` targets are gone).
 7. **`make poppy`** makes the DNS records, the Key Vault key and the right
    to use it. It reads each Poppy tenant's identity, which `make demos` made,
    so it comes after it; the DNS records and the key are not needed for the
@@ -153,10 +155,18 @@ fixture site file, with no cluster.
   next `make demos` removes the ingest's old federated credential
   (`memory-ingest`) with the rest of the legacy trust. The documents stored
   from the Blob source stay in memory until you forget that source, once per
-  memory tenant (`larkmere-mutual`, `wrenmoor-energy`), after `make demos`.
-  This makes a one-off Job from the `memory-ingest` CronJob with
-  `FORGET_SOURCE=blob` added to its container env; it removes every document
-  stored for the source `blob` and exits (it needs `yq` v4):
+  memory tenant (`larkmere-mutual`, `wrenmoor-energy`). The order is: forget
+  `blob` first, as soon as `make demos` has applied the chart (the forget runs
+  from the new `memory-ingest` CronJob, so the CronJob must be the new one);
+  the intranet's pages are then stored under the source `intranet` by the
+  crawl `make demos` starts for each memory tenant (the line it prints shows
+  how to follow it), or by the next `make demos`. Forgetting is scoped to one
+  source, so the forget never removes what the crawl stored, whichever Job
+  finishes first. Do not leave the forget for later: until it runs, recall
+  returns the Blob copies beside the intranet's. The forget makes a one-off Job
+  from the `memory-ingest` CronJob with `FORGET_SOURCE=blob` added to its
+  container env; it removes every document stored for the source `blob` and
+  exits (it needs `yq` v4):
 
   ```bash
   kubectl --context <kube-context> -n <tenant> create job memory-forget-blob \

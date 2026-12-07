@@ -45,8 +45,8 @@ automountServiceAccountToken: false
 # credential.
 #
 # It is a CronJob, not a Helm hook: an upgrade never runs it.
-# hack/publish-document.sh starts one run at once with
-# `kubectl create job --from=cronjob/memory-ingest`.
+# deploy/lib/demos.sh (after the chart) and hack/publish-document.sh each start
+# one run at once with `kubectl create job --from=cronjob/memory-ingest`.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
