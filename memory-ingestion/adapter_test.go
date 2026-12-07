@@ -160,3 +160,22 @@ func TestForgetSendsEmptyManifestForNamedSourceOnly(t *testing.T) {
 		t.Errorf("present = %+v, want kind document with empty keys", req.Present)
 	}
 }
+
+type fixedTitle struct{ title string }
+
+func (e fixedTitle) Extract(Fetched) (string, string, error) { return e.title, "same text", nil }
+
+func TestContentHashCoversTitle(t *testing.T) {
+	hashFor := func(title string) string {
+		rec := newRecorder(t)
+		cfg := config{memoryURL: rec.srv.URL, workspace: "ws", source: "intranet"}
+		src := fakeSource{docs: []Fetched{textDoc("https://intranet.test/a.txt")}}
+		if err := run(context.Background(), src, fixedTitle{title}, cfg, rec.srv.Client(), quietLog()); err != nil {
+			t.Fatal(err)
+		}
+		return rec.reqs[0].Documents[0].ContentHash
+	}
+	if hashFor("Old title") == hashFor("New title") {
+		t.Error("a title-only change must change the content hash")
+	}
+}

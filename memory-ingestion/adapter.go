@@ -91,7 +91,8 @@ func run(ctx context.Context, src Source, ex Extractor, cfg config, client *http
 			log.Warn("skip document", "url", f.URL, "error", err)
 			continue
 		}
-		hash := sha256.Sum256([]byte(text))
+		// The title is stored with the text, so a title-only change must change the hash.
+		hash := sha256.Sum256([]byte(title + "\n" + text))
 		doc := document{Title: title, URL: f.URL, Site: site, Text: text, ContentHash: "sha256:" + hex.EncodeToString(hash[:])}
 		if !f.ModifiedAt.IsZero() {
 			doc.ModifiedAt = f.ModifiedAt.UTC().Format(time.RFC3339)

@@ -6,7 +6,8 @@
 // service in three swappable stages: a Source lists and fetches documents, an
 // Extractor turns each into text, and run ingests it through Omnia's
 // institutional batch-ingest API. SOURCE_DIR reads text-like files from a
-// local directory. FORGET_SOURCE=<source> instead removes everything stored for that
+// local directory; CRAWL_START_URL crawls a website. After a sync it waits until
+// memory has embedded the documents. FORGET_SOURCE=<source> instead removes everything stored for that
 // source. It never connects to the memory database.
 package main
 
@@ -19,6 +20,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -29,7 +31,7 @@ const (
 )
 
 type config struct {
-	memoryURL, workspace, source, tokenPath, dir, forgetSource string
+	memoryURL, workspace, source, tokenPath, dir, forgetSource, crawlURL string
 }
 
 type document struct {
@@ -88,15 +90,42 @@ func main() {
 		}
 		return
 	}
-	// Task 2 adds the crawler as the default source.
-	if cfg.dir == "" {
-		log.Error("invalid configuration", "error", "a source is required: set SOURCE_DIR")
+	var src Source
+	var ex Extractor = byType{"": passthrough{}}
+	switch {
+	case cfg.dir != "":
+		src = dirSource{dir: cfg.dir, source: cfg.source}
+	case cfg.crawlURL != "":
+		maxPages, err := strconv.Atoi(env("CRAWL_MAX_PAGES", "500"))
+		if err != nil {
+			log.Error("invalid configuration", "error", "CRAWL_MAX_PAGES must be a number")
+			os.Exit(2)
+		}
+		c, err := newCrawler(cfg.crawlURL, maxPages, crawlClient())
+		if err != nil {
+			log.Error("invalid configuration", "error", err)
+			os.Exit(2)
+		}
+		src = c
+		ex = byType{"text/html": htmlExtractor{}, "": passthrough{}}
+	default:
+		log.Error("invalid configuration", "error", "a source is required: set one of SOURCE_DIR, CRAWL_START_URL or FORGET_SOURCE")
 		os.Exit(2)
 	}
-	src := dirSource{dir: cfg.dir, source: cfg.source}
-	if err := run(ctx, src, byType{"": passthrough{}}, cfg, http.DefaultClient, log); err != nil {
+	wait, err := time.ParseDuration(env("WAIT_EMBEDDED_TIMEOUT", "10m"))
+	if err != nil {
+		log.Error("invalid configuration", "error", "WAIT_EMBEDDED_TIMEOUT must be a duration such as 10m, or 0")
+		os.Exit(2)
+	}
+	if err := run(ctx, src, ex, cfg, http.DefaultClient, log); err != nil {
 		log.Error("sync failed", "error", err)
 		os.Exit(1)
+	}
+	if wait > 0 {
+		if err := waitEmbedded(ctx, http.DefaultClient, cfg, wait, 5*time.Second, log); err != nil {
+			log.Error("documents not searchable yet", "error", err)
+			os.Exit(1)
+		}
 	}
 }
 
@@ -104,7 +133,7 @@ func loadConfig() (config, error) {
 	c := config{
 		memoryURL: env("MEMORY_API_URL", ""), workspace: env("WORKSPACE_ID", ""),
 		source: env("MEMORY_SOURCE", "intranet"), tokenPath: env("MEMORY_TOKEN_PATH", ""),
-		dir: env("SOURCE_DIR", ""), forgetSource: env("FORGET_SOURCE", ""),
+		dir: env("SOURCE_DIR", ""), forgetSource: env("FORGET_SOURCE", ""), crawlURL: env("CRAWL_START_URL", ""),
 	}
 	required := map[string]string{"MEMORY_API_URL": c.memoryURL, "WORKSPACE_ID": c.workspace}
 	for name, value := range required {
