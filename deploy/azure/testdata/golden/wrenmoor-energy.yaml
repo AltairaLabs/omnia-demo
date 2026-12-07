@@ -1660,7 +1660,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: intranet
-          image: ghcr.io/altairalabs/omnia-demo-sites:0.2.0
+          image: ghcr.io/altairalabs/omnia-demo-sites:sha-682590d
           imagePullPolicy: IfNotPresent
           args:
             - --intranet
