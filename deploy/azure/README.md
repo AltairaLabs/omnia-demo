@@ -162,7 +162,7 @@ fixture site file, with no cluster.
   kubectl --context <kube-context> -n <tenant> create job memory-forget-blob \
     --from=cronjob/memory-ingest --dry-run=client -o yaml \
     | yq '.spec.template.spec.containers[0].env += [{"name":"FORGET_SOURCE","value":"blob"}]' \
-    | kubectl --context <kube-context> apply -f -
+    | kubectl --context <kube-context> -n <tenant> apply -f -
   kubectl --context <kube-context> -n <tenant> wait --for=condition=complete job/memory-forget-blob --timeout=5m
   kubectl --context <kube-context> -n <tenant> logs job/memory-forget-blob
   kubectl --context <kube-context> -n <tenant> delete job memory-forget-blob
