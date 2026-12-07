@@ -2,7 +2,7 @@
 
 This directory is a working example of the piece a customer writes to get their
 own documents into Omnia's institutional memory: a **source connector**. It is
-a few small Go files ([`main.go`](main.go), [`blob.go`](blob.go), [`forget.go`](forget.go)), and the Wrenmoor Energy
+a few small Go files ([`main.go`](main.go), [`adapter.go`](adapter.go), [`forget.go`](forget.go)), and the Wrenmoor Energy
 demo runs it to load the field manuals its field-service copilot answers from.
 
 Use it as the template for a connector to SharePoint, Confluence, a DMS, a
@@ -102,19 +102,10 @@ issued for the workspace (`memory.auth.secretName` in the chart).
 |---|---|---|
 | `MEMORY_API_URL` | yes | Base URL of the workspace's memory-api |
 | `WORKSPACE_ID` | yes | Workspace name or UID |
-| `BLOB_ACCOUNT_URL` | for Blob | Storage account URL, for example `https://<account>.blob.core.windows.net` |
-| `BLOB_CONTAINER` | for Blob | Container to read |
-| `SOURCE_DIR` | no | Read files from this directory instead of Blob, for local runs |
+| `SOURCE_DIR` | no | Read files from this directory, for local runs |
 | `FORGET_SOURCE` | no | Forget mode: remove every document stored for this source, then exit. Reads nothing; needs only `MEMORY_API_URL` and `WORKSPACE_ID` |
-| `MEMORY_SOURCE` | no | The `source` name (default `blob`) |
+| `MEMORY_SOURCE` | no | The `source` name (default `intranet`) |
 | `MEMORY_TOKEN_PATH` | no | File holding the bearer token |
-
-Blob access is keyless. With `AZURE_FEDERATED_TOKEN_FILE` set (the AKS workload
-identity webhook injects it with `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and
-`AZURE_AUTHORITY_HOST`) the connector uses the workload identity credential;
-otherwise the default Azure credential chain (for example `az login`). The
-identity needs `Storage Blob Data Reader` on the container. There is no
-account-key, SAS or connection-string path.
 
 ```bash
 go run .
@@ -140,12 +131,12 @@ retried twice with backoff; any other error fails the run at once with
 memory-api's message. The run ends with one JSON log line:
 
 ```json
-{"level":"INFO","msg":"sync complete","container":"https://acct.blob.core.windows.net/wrenmoor-energy-documents","documents":5,"accepted":5,"skipped":0,"forgotten":0,"embedding_backlog":31}
+{"level":"INFO","msg":"sync complete","site":"file://intranet","documents":5,"accepted":5,"skipped":0,"forgotten":0,"embedding_backlog":31}
 ```
 
 `documents` counts what the source listed; a gap between it and
 `accepted` + `skipped` is files the connector skipped (wrong type, too large,
-unreadable), each logged as `skip blob` or `skip file`.
+unreadable), each logged as `skip document`.
 
 ## How the demo runs it
 
@@ -176,9 +167,9 @@ directory. A failed listing or credential error sends nothing.
 
 The Omnia docs walk through the same pattern in
 [Write an S3 memory populator](https://omnia.altairalabs.ai/how-to/memory/write-an-s3-populator/).
-In short: copy the package and replace the source side ([`blob.go`](blob.go)):
+In short: copy the package and replace the source side ([`adapter.go`](adapter.go)):
 
-- `syncBlob` lists the source, then calls `readBlob` for each item. For
+- A `Source` lists and fetches each item. For
   SharePoint that is a Graph drive listing; for Confluence, a CQL search.
 - Each item becomes a `document`: title, a stable `url`, plain text and a hash
   of the content.
