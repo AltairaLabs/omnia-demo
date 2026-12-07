@@ -17,6 +17,7 @@ platform databases.
 | `pii-chat/` | Synthetic card-support Arena source and privacy-governance declarations | Omnia Enterprise for privacy policy behavior |
 | `claims-triage/` | Synthetic claims Arena source | Omnia Enterprise when policy enforcement is enabled |
 | `personal-agent/` | Ellen's assistant Arena source, its stateful test fake (`arenafake/`) and runbook | Omnia Enterprise |
+| `grid-site-agent/` | Wrenmoor Energy's on-site grid-operations agent: SCADA and work-order tools that run at the site, served to Omnia over an outbound-only dial-home connection, plus the site as a namespace or container | Omnia Enterprise (the dial-home relay) |
 
 The services, under `../services/`:
 
