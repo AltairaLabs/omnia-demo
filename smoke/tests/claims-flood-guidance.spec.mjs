@@ -9,16 +9,13 @@
 // it checks. This does not
 // toggle claimsTriage.floodRule: the guidance reaches the prompt either way.
 //
-// GAP: no other spec opens a session's system prompt, and smoke/lib has no
-// helper for it, so this reads what openSession returns (the session page's
-// text) and expects the system prompt to be part of it. If the Console shows
-// the system prompt behind a control, add a helper to smoke/lib/console.mjs
-// that opens it; this spec's selector-free check then needs no other change.
+// The session page shows the system prompt collapsed; openSystemPrompt
+// (smoke/lib/console.mjs) expands it before the text is read.
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect } from "@playwright/test";
-import { invokeFunction, openSession } from "../lib/console.mjs";
+import { invokeFunction, openSystemPrompt } from "../lib/console.mjs";
 import { kubeContext } from "../lib/env.mjs";
 import { wrotePage } from "../lib/publish.mjs";
 
@@ -67,7 +64,8 @@ test("flood guidance published to the intranet shows under The society's guidanc
     claim_ref: "LM-40751",
     peril: "Flood",
   });
-  const session = await openSession(page, id, { until: /The society's guidance/ });
+  const session = await openSystemPrompt(page, id);
+  expect(session).toContain("The society's guidance");
   const guidance = session.slice(session.indexOf("The society's guidance"));
   expect(guidance).toMatch(/Flood Response/);
   expect(guidance).toMatch(/within one working day/);
