@@ -56,6 +56,10 @@ fi
 echo "==> $tenant"
 bash "$tenant_step" "$tenant"
 
+# The Secrets no chart or cloud can make (the Company sign-in's), from .env,
+# now the namespace exists.
+PROFILE_DIR="$profile_dir" bash "$here/secrets.sh" "$tenant"
+
 # The tenant's values only the cloud knows (its identity, which the tenant
 # step made), layered last.
 cloud_tenant_values "$tenant" >"$tenant_values"

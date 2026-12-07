@@ -303,30 +303,21 @@ exchange (the account tools) needs Enterprise. Until Setup is done, leave
    Wrenmoor one) to each application's Allowed Callback URLs. Ellen Whitcomb
    is a test user there, `ellen.whitcomb@example.com`
    (Username-Password-Authentication), email verified, with a password the
-   presenter keeps. Each application's secret goes in a Secret in its
-   Company's namespace, under `clientSecret`, never in a values file:
-   ```bash
-   kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual create secret generic larkmere-gateway-upstream \
-     --from-literal=clientSecret=<the Auth0 application's client secret>
-   ```
-   Do the same in `wrenmoor-energy` (`wrenmoor-gateway-upstream`).
+   presenter keeps. Put each application's client secret in `.env` at the
+   repo root (copy `.env.example`; it is gitignored):
+   `LARKMERE_MUTUAL_GATEWAY_CLIENT_SECRET` and
+   `WRENMOOR_ENERGY_GATEWAY_CLIENT_SECRET`. `make demos` writes them to the
+   Secrets `larkmere-gateway-upstream` and `wrenmoor-gateway-upstream`
+   (`deploy/lib/secrets.sh`). Never put them in a values file.
    One scope per Company: Larkmere `claims`, Wrenmoor `outages`.
 3. **The exchange client's secret.** The account tools swap the token Ellen's
    assistant holds for one for the Company's API (RFC 8693). The Workspace
    registers the client (`larkmere-claims-exchange`,
    `wrenmoor-account-exchange`) and the Connection uses it, both from
-   `poppy.account`. Its secret is at least 32 random bytes, under
-   `clientSecret`, with the label privacy-api requires:
-   ```bash
-   openssl rand -base64 48 > /tmp/larkmere-exchange-secret
-   kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual create secret generic larkmere-exchange-client \
-     --from-file=clientSecret=/tmp/larkmere-exchange-secret
-   kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual label secret larkmere-exchange-client \
-     omnia.altairalabs.ai/token-exchange-client-secret=true
-   rm /tmp/larkmere-exchange-secret
-   ```
-   Do the same in `wrenmoor-energy` (`wrenmoor-exchange-client`). Don't put
-   the secret in a values file.
+   `poppy.account`. Nothing to do: `make demos` makes its Secret
+   (`larkmere-exchange-client`, `wrenmoor-exchange-client`) when it is
+   missing, 48 random bytes under `clientSecret` with the label privacy-api
+   requires, and never replaces it.
 4. **The Connection's KMS key.** The profiles' `poppy.account.encryption`
    seals the exchanged tokens under Key Vault key `omnia-connections`, with
    credentials Secret `kms-credentials` (key `vault-url`) in each Company's

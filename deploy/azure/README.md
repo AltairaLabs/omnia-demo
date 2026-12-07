@@ -99,9 +99,9 @@ running session-api, memory-api and privacy-api pods don't pick up
 
 ## Secrets and accounts you create
 
-The scripts make no Secret and no account on a vendor's side. These you bring,
-by hand, before the step that needs them. None of the values go in a file in
-this repository.
+The scripts make no account on a vendor's side. These you bring before the
+step that needs them. No value goes in a tracked file: the ones the scripts
+read come from your gitignored `.env` (template: `.env.example`).
 
 - **External Secrets mode only: the databases Job's admin Secret.** The
   `omnia-workspace` chart's databases Job reads the Postgres admin password from
@@ -114,14 +114,14 @@ this repository.
   `demos/personal-agent/RUNBOOK.md`). One OpenID Connect application at your
   upstream sign-in provider per Company (its issuer is `poppy.upstream.issuer`,
   its client ID `poppy.companies.<tenant>.clientID`), with the callback
-  `https://auth.<company>.<zone>/oauth/callback`. Then, in each Company's
-  namespace (`larkmere-mutual`, `wrenmoor-energy`), after `make demos`:
-  - `larkmere-gateway-upstream` / `wrenmoor-gateway-upstream` (or the name in
-    `poppy.companies.<tenant>.clientSecretName`), key `clientSecret`: the
-    application's client secret.
-  - `larkmere-exchange-client` / `wrenmoor-exchange-client`, key `clientSecret`
-    (at least 32 random bytes), labelled
-    `omnia.altairalabs.ai/token-exchange-client-secret=true`.
+  `https://auth.<company>.<zone>/oauth/callback`. Then copy `.env.example`
+  to `.env` (gitignored) and set each application's client secret there
+  (`LARKMERE_MUTUAL_GATEWAY_CLIENT_SECRET`, `WRENMOOR_ENERGY_GATEWAY_CLIENT_SECRET`).
+  `make demos` writes them to `larkmere-gateway-upstream` and
+  `wrenmoor-gateway-upstream` (or the name in
+  `poppy.companies.<tenant>.clientSecretName`), and makes the token-exchange
+  client Secrets (`larkmere-exchange-client`, `wrenmoor-exchange-client`)
+  itself, so a reinstall that recreates the namespaces brings them all back.
 - **The scope guardrail's key** (optional): the AI gateway's API key, stored in
   the secret store behind `guardrail.clusterSecretStore` under `guardrail.key`.
   An ExternalSecret in Larkmere's namespace reads it. No `guardrail` block, no

@@ -8,7 +8,7 @@ install targets.
 | Path | What it is |
 | --- | --- |
 | `site.yaml` | Your install (gitignored): copy `deploy/<cloud>/site.example.yaml`. |
-| `lib/` | The same on every cloud: `lib.sh` (site file, `run`/`DRY_RUN`, kubectl and helm pinned to `kubeContext`), `demos.sh`, `builder.sh`, `site-values.sh`, `omnia-values.sh`, `hosts.sh`. Nothing in them names a cloud. |
+| `lib/` | The same on every cloud: `lib.sh` (site file, `run`/`DRY_RUN`, kubectl and helm pinned to `kubeContext`), `demos.sh`, `secrets.sh`, `builder.sh`, `site-values.sh`, `omnia-values.sh`, `hosts.sh`. Nothing in them names a cloud. |
 | `<cloud>/` | One cloud: its steps (`tenant.sh`, `poppy.sh`, ...), its `hooks.sh`, its `site.example.yaml` and its README. Only `azure/` exists so far. |
 | `scripttest/` | The Go harness the tests run the scripts with, against fake `az`, `kubectl` and `helm`. |
 
@@ -34,7 +34,8 @@ cloud without one fails with `cloud <x> has no deploy/<x>/hooks.sh`, and so do
 | `cloud_before_chart <tenant>` | nothing: makes the trust the chart's workloads need | `demos.sh`, `builder.sh`, before the chart |
 | `cloud_after_chart <tenant>` | nothing: removes the trust the chart left unused | `demos.sh`, only after the chart is applied |
 
-`demos.sh` runs, per tenant: `deploy/<cloud>/tenant.sh` →
+`demos.sh` runs, per tenant: `deploy/<cloud>/tenant.sh` → `secrets.sh` (the
+Secrets only you can supply, from your gitignored `.env`) →
 `cloud_tenant_values` → `cloud_before_chart` → `helm upgrade --install --wait`
 → `cloud_after_chart`. A failure anywhere stops it; a failed install never
 reaches `cloud_after_chart`, so the old trust stays. `builder.sh` calls
