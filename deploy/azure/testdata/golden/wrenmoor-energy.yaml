@@ -1,10 +1,35 @@
 ---
+# Source: omnia-demo/templates/intranet.yaml
+# Who may reach the intranet: the crawler alone, on 8080. A NetworkPolicy sees
+# ports, not paths, so this is the whole of the access control PUT and DELETE
+# have.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: intranet
+  namespace: wrenmoor-energy
+  labels:
+    app.kubernetes.io/part-of: omnia-demo
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: intranet
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: memory-ingest
+      ports:
+        - port: 8080
+          protocol: TCP
+---
 # Source: omnia-demo/templates/ingest.yaml
 # Ingests the company's documents as institutional memory, on a schedule. The
-# connector reads a private Azure Blob container keylessly, through the
-# ServiceAccount's native workload identity (memory.serviceAccountAnnotations
-# and memory.podLabels; it is not a workload the Workspace cloud identity
-# covers), and sends memory-api only what changed.
+# connector crawls the company's intranet (templates/intranet.yaml) over HTTP,
+# in the namespace, and sends memory-api only what changed. It holds no cloud
+# credential.
 #
 # It is a CronJob, not a Helm hook: an upgrade never runs it. `make memory`
 # starts one run at once with
@@ -14,9 +39,6 @@ kind: ServiceAccount
 metadata:
   name: memory-ingest
   namespace: wrenmoor-energy
-  annotations:
-    azure.workload.identity/client-id: lint
-    azure.workload.identity/tenant-id: lint
 ---
 # Source: omnia-demo/templates/workspace.yaml
 # The identity privacy-api takes for Key Vault (workspace.privacy.podOverrides
@@ -1368,6 +1390,20 @@ data:
       }
     }
 ---
+# Source: omnia-demo/templates/intranet.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: intranet-pages
+  namespace: wrenmoor-energy
+  labels:
+    app.kubernetes.io/part-of: omnia-demo
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 64Mi
+---
 # Source: omnia-demo/templates/data-analyst.yaml
 apiVersion: v1
 kind: Service
@@ -1398,6 +1434,22 @@ metadata:
 spec:
   selector:
     app.kubernetes.io/name: wrenmoor-ops
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# Source: omnia-demo/templates/intranet.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: intranet
+  namespace: wrenmoor-energy
+  labels:
+    app.kubernetes.io/part-of: omnia-demo
+spec:
+  selector:
+    app.kubernetes.io/name: intranet
   ports:
     - name: http
       port: 8080
@@ -1546,6 +1598,93 @@ spec:
             limits:
               cpu: "100m"
               memory: "64Mi"
+---
+# Source: omnia-demo/templates/intranet.yaml
+# The company's intranet: the pages the memory-ingest CronJob crawls into
+# institutional memory.
+#
+# STAND-IN (see docs/stand-ins.md). It fakes the company's document system.
+#   Fakes:  a document store with pages and folders, served over HTTP by the
+#           demo-sites binary (--intranet), the pages kept on a PVC.
+#   Real:   a system with sign-in, editors and page versions, which a crawler
+#           reads with a service account's read access (and, for the
+#           connector, only what that account may see).
+#   Downstream: there is no sign-in. Anything that can reach the listener can
+#           publish or delete a page (PUT and DELETE under /docs/), so the
+#           NetworkPolicy below admits only the memory-ingest pods, and
+#           the operator publishes through `kubectl port-forward`, which
+#           bypasses it. The crawl is therefore unauthenticated, and no
+#           per-reader permission reaches memory. The PVC is the only copy
+#           of published pages: delete it and they are gone.
+#
+# There is no HTTPRoute: the intranet is never served outside the namespace.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: intranet
+  namespace: wrenmoor-energy
+  labels:
+    app.kubernetes.io/part-of: omnia-demo
+    app.kubernetes.io/component: intranet
+spec:
+  replicas: 1
+  # One writer on a ReadWriteOnce volume: stop the old pod before the new one.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: intranet
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: intranet
+        app.kubernetes.io/part-of: omnia-demo
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        # Numeric, because runAsNonRoot alone cannot be verified against a
+        # distroless image whose USER is the NAME "nonroot".
+        runAsUser: 65532
+        runAsGroup: 65532
+        # Makes the PVC writable by the non-root user.
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: intranet
+          image: ghcr.io/altairalabs/omnia-demo-sites:0.2.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - --intranet
+            - --site
+            - wrenmoor-energy
+            - --intranet-store
+            - /var/lib/intranet
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: pages, mountPath: /var/lib/intranet }
+          resources:
+            requests:
+              cpu: "10m"
+              memory: "32Mi"
+            limits:
+              cpu: "100m"
+              memory: "64Mi"
+      volumes:
+        - name: pages
+          persistentVolumeClaim:
+            claimName: intranet-pages
 ---
 # Source: omnia-demo/templates/wren-agent.yaml
 # Wrenmoor Energy's account system, as Wren and the customer portal see it:
@@ -1711,7 +1850,6 @@ spec:
         metadata:
           labels:
             app.kubernetes.io/name: memory-ingest
-            azure.workload.identity/use: "true"
         spec:
           serviceAccountName: memory-ingest
           restartPolicy: OnFailure
@@ -1722,9 +1860,10 @@ spec:
               env:
                 - { name: MEMORY_API_URL, value: "http://memory-wrenmoor-energy-default.wrenmoor-energy.svc.cluster.local:8080" }
                 - { name: WORKSPACE_ID, value: "wrenmoor-energy" }
-                - { name: MEMORY_SOURCE, value: "blob" }
-                - { name: BLOB_ACCOUNT_URL, value: "https://stdocs.blob.core.windows.net" }
-                - { name: BLOB_CONTAINER, value: "wrenmoor-energy-documents" }
+                - { name: MEMORY_SOURCE, value: "intranet" }
+                - { name: CRAWL_START_URL, value: "http://intranet.wrenmoor-energy.svc:8080/docs/" }
+                - { name: CRAWL_MAX_PAGES, value: "500" }
+                - { name: WAIT_EMBEDDED_TIMEOUT, value: "10m" }
                 - { name: MEMORY_TOKEN_PATH, value: /var/run/secrets/omnia/session-api/token }
               volumeMounts:
                 - { name: session-api-token, mountPath: /var/run/secrets/omnia/session-api, readOnly: true }

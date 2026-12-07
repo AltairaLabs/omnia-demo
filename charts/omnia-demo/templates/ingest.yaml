@@ -1,11 +1,10 @@
 {{- if .Values.memory.enabled }}
 {{- $tokenDir := "/var/run/secrets/omnia/session-api" }}
-{{- $blob := .Values.memory.blob }}
+{{- $intranet := required "memory.intranet.site is required when memory.enabled (the demo-sites --site the tenant's intranet serves)" .Values.memory.intranet.site }}
 # Ingests the company's documents as institutional memory, on a schedule. The
-# connector reads a private Azure Blob container keylessly, through the
-# ServiceAccount's native workload identity (memory.serviceAccountAnnotations
-# and memory.podLabels; it is not a workload the Workspace cloud identity
-# covers), and sends memory-api only what changed.
+# connector crawls the company's intranet (templates/intranet.yaml) over HTTP,
+# in the namespace, and sends memory-api only what changed. It holds no cloud
+# credential.
 #
 # It is a CronJob, not a Helm hook: an upgrade never runs it. `make memory`
 # starts one run at once with
@@ -15,10 +14,6 @@ kind: ServiceAccount
 metadata:
   name: memory-ingest
   namespace: {{ .Values.namespace }}
-  {{- with .Values.memory.serviceAccountAnnotations }}
-  annotations:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -37,9 +32,6 @@ spec:
         metadata:
           labels:
             app.kubernetes.io/name: memory-ingest
-            {{- range $k, $v := .Values.memory.podLabels }}
-            {{ $k }}: {{ $v | toString | quote }}
-            {{- end }}
         spec:
           serviceAccountName: memory-ingest
           restartPolicy: OnFailure
@@ -51,8 +43,9 @@ spec:
                 - { name: MEMORY_API_URL, value: {{ include "omnia-demo.memoryURL" . | quote }} }
                 - { name: WORKSPACE_ID, value: {{ default (include "omnia-demo.workspaceName" .) .Values.memory.workspaceID | quote }} }
                 - { name: MEMORY_SOURCE, value: {{ .Values.memory.source | quote }} }
-                - { name: BLOB_ACCOUNT_URL, value: {{ required "memory.blob.accountURL is required when memory.enabled (deploy/lib/site-values.sh sets it from the cloud's memory hook)" $blob.accountURL | quote }} }
-                - { name: BLOB_CONTAINER, value: {{ required "memory.blob.container is required when memory.enabled" $blob.container | quote }} }
+                - { name: CRAWL_START_URL, value: "http://intranet.{{ .Values.namespace }}.svc:8080/docs/" }
+                - { name: CRAWL_MAX_PAGES, value: {{ .Values.memory.crawl.maxPages | toString | quote }} }
+                - { name: WAIT_EMBEDDED_TIMEOUT, value: {{ .Values.memory.waitEmbeddedTimeout | quote }} }
                 {{- if .Values.memory.auth.secretName }}
                 - { name: MEMORY_TOKEN_PATH, value: /var/run/omnia/memory-token/token }
                 {{- else if .Values.memory.serviceAuth.enabled }}

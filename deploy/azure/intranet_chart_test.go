@@ -1,6 +1,7 @@
 package azure
 
 import (
+	"fmt"
 	"io"
 	"os/exec"
 	"strings"
@@ -81,11 +82,11 @@ func at(v any, path ...any) any {
 
 var memorySets = []string{
 	"memory.enabled=true",
+	"memory.intranet.site=larkmere-mutual",
+	// Still emitted by deploy/lib/site-values.sh until the cloud memory hook
+	// goes; the chart ignores them.
 	"memory.blob.accountURL=https://stexample.blob.core.windows.net",
 	"memory.blob.container=larkmere-mutual-documents",
-	`memory.serviceAccountAnnotations.azure\.workload\.identity/client-id=cid-1`,
-	`memory.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=tid-1`,
-	`memory.podLabels.azure\.workload\.identity/use=true`,
 }
 
 func TestMemoryCronJobSpec(t *testing.T) {
@@ -101,8 +102,8 @@ func TestMemoryCronJobSpec(t *testing.T) {
 		t.Errorf("concurrencyPolicy = %v", got)
 	}
 	pod := at(cj, "spec", "jobTemplate", "spec", "template")
-	if got := at(pod, "metadata", "labels", "azure.workload.identity/use"); got != "true" {
-		t.Errorf("workload identity pod label = %v", got)
+	if got := at(pod, "metadata", "labels", "app.kubernetes.io/name"); got != "memory-ingest" {
+		t.Errorf("pod name label = %v", got)
 	}
 	if got := at(pod, "spec", "serviceAccountName"); got != "memory-ingest" {
 		t.Errorf("serviceAccountName = %v", got)
@@ -112,10 +113,11 @@ func TestMemoryCronJobSpec(t *testing.T) {
 		env[asString(at(e, "name"))] = asString(at(e, "value"))
 	}
 	for k, want := range map[string]string{
-		"BLOB_ACCOUNT_URL": "https://stexample.blob.core.windows.net",
-		"BLOB_CONTAINER":   "larkmere-mutual-documents",
-		"MEMORY_SOURCE":    "blob",
-		"WORKSPACE_ID":     "memtest",
+		"CRAWL_START_URL":       "http://intranet.memtest.svc:8080/docs/",
+		"CRAWL_MAX_PAGES":       "500",
+		"MEMORY_SOURCE":         "intranet",
+		"WAIT_EMBEDDED_TIMEOUT": "10m",
+		"WORKSPACE_ID":          "memtest",
 	} {
 		if env[k] != want {
 			t.Errorf("env %s = %q, want %q", k, env[k], want)
@@ -128,19 +130,95 @@ func TestMemoryCronJobSpec(t *testing.T) {
 		t.Error("MEMORY_TOKEN_PATH is empty: serviceAuth is on by default")
 	}
 	for k := range env {
-		if strings.HasPrefix(k, "S3_") || strings.HasPrefix(k, "AWS_") || k == "SOURCE_DIR" {
-			t.Errorf("env %s: the S3 and directory paths are gone", k)
+		if strings.HasPrefix(k, "S3_") || strings.HasPrefix(k, "AWS_") || strings.HasPrefix(k, "BLOB_") || k == "SOURCE_DIR" {
+			t.Errorf("env %s: the S3, Blob and directory paths are gone", k)
 		}
 	}
 	sa := docs["ServiceAccount/memory-ingest"]
 	if sa == nil {
 		t.Fatalf("no ServiceAccount/memory-ingest; got %v", keysOf(docs))
 	}
-	if got := at(sa, "metadata", "annotations", "azure.workload.identity/client-id"); got != "cid-1" {
-		t.Errorf("SA client-id = %v", got)
+	if at(sa, "metadata", "annotations") != nil {
+		t.Errorf("SA carries annotations: %v", at(sa, "metadata", "annotations"))
 	}
-	if got := at(sa, "metadata", "annotations", "azure.workload.identity/tenant-id"); got != "tid-1" {
-		t.Errorf("SA tenant-id = %v", got)
+}
+
+func TestIntranetResources(t *testing.T) {
+	docs, out := renderDemoChart(t, memorySets...)
+	for _, k := range []string{"Deployment/intranet", "Service/intranet", "PersistentVolumeClaim/intranet-pages", "NetworkPolicy/intranet"} {
+		if docs[k] == nil {
+			t.Errorf("no %s; got %v", k, keysOf(docs))
+		}
+	}
+	dep := docs["Deployment/intranet"]
+	pod := at(dep, "spec", "template", "spec")
+	c := at(pod, "containers", 0)
+	var args []string
+	for _, a := range at(c, "args").([]any) {
+		args = append(args, asString(a))
+	}
+	if got := strings.Join(args, " "); got != "--intranet --site larkmere-mutual --intranet-store /var/lib/intranet" {
+		t.Errorf("args = %q", got)
+	}
+	if got := at(c, "readinessProbe", "httpGet", "path"); got != "/healthz" {
+		t.Errorf("readiness path = %v", got)
+	}
+	if got := at(c, "securityContext", "readOnlyRootFilesystem"); got != true {
+		t.Errorf("readOnlyRootFilesystem = %v", got)
+	}
+	if got := at(pod, "securityContext", "fsGroup"); got != 65532 {
+		t.Errorf("fsGroup = %v: the PVC is not writable by uid 65532", got)
+	}
+	if got := at(c, "volumeMounts", 0, "mountPath"); got != "/var/lib/intranet" {
+		t.Errorf("mountPath = %v", got)
+	}
+	if got := at(c, "image"); !strings.HasPrefix(asString(got), "ghcr.io/altairalabs/omnia-demo-sites:") {
+		t.Errorf("image = %v", got)
+	}
+	pvc := docs["PersistentVolumeClaim/intranet-pages"]
+	if got := at(pvc, "spec", "resources", "requests", "storage"); got != "64Mi" {
+		t.Errorf("storage = %v", got)
+	}
+	if got := at(pvc, "spec", "accessModes", 0); got != "ReadWriteOnce" {
+		t.Errorf("accessModes = %v", got)
+	}
+	if got := at(docs["Service/intranet"], "spec", "ports", 0, "port"); got != 8080 {
+		t.Errorf("service port = %v", got)
+	}
+	// The only ingress: memory-ingest pods, TCP 8080.
+	np := docs["NetworkPolicy/intranet"]
+	ing := at(np, "spec", "ingress").([]any)
+	if len(ing) != 1 {
+		t.Fatalf("ingress rules = %d, want 1", len(ing))
+	}
+	from := at(ing[0], "from").([]any)
+	if len(from) != 1 {
+		t.Fatalf("from peers = %d, want 1", len(from))
+	}
+	if got := at(from[0], "podSelector", "matchLabels", "app.kubernetes.io/name"); got != "memory-ingest" {
+		t.Errorf("peer = %v", from[0])
+	}
+	if at(from[0], "namespaceSelector") != nil || at(from[0], "ipBlock") != nil {
+		t.Errorf("peer widens beyond the namespace's memory-ingest pods: %v", from[0])
+	}
+	if got := at(ing[0], "ports", 0, "port"); got != 8080 {
+		t.Errorf("port = %v", got)
+	}
+	// Never served outside the namespace.
+	for key, d := range docs {
+		if strings.HasPrefix(key, "HTTPRoute/") && strings.Contains(fmt.Sprint(d), "intranet") {
+			t.Errorf("%s routes to the intranet", key)
+		}
+	}
+	if strings.Contains(out, "BLOB_") {
+		t.Error("render still mentions BLOB_")
+	}
+}
+
+func TestIntranetImageFollowsImagesOverride(t *testing.T) {
+	docs, _ := renderDemoChart(t, append([]string{"images.registry=reg.example/x", "images.tag=v9"}, memorySets...)...)
+	if got := at(docs["Deployment/intranet"], "spec", "template", "spec", "containers", 0, "image"); got != "reg.example/x/omnia-demo-sites:v9" {
+		t.Errorf("image = %v", got)
 	}
 }
 
@@ -177,20 +255,20 @@ func TestMemoryIngestHasNoHelmHook(t *testing.T) {
 func TestMemoryOffRendersNoIngest(t *testing.T) {
 	docs, _ := renderDemoChart(t, "memory.enabled=false")
 	for key := range docs {
-		if strings.Contains(key, "memory-ingest") {
+		if strings.Contains(key, "memory-ingest") || strings.Contains(key, "intranet") {
 			t.Errorf("memory off still renders %s", key)
 		}
 	}
 }
 
-func TestMemoryOnWithoutBlobFailsLoudly(t *testing.T) {
+func TestMemoryOnWithoutSiteFailsLoudly(t *testing.T) {
 	if _, err := exec.LookPath("helm"); err != nil {
 		t.Skip("helm not installed")
 	}
 	out, err := exec.Command("helm", "template", "memtest", demoChart,
 		"--set-string", "namespace=memtest", "--set", "memory.enabled=true").CombinedOutput()
-	if err == nil || !strings.Contains(string(out), "memory.blob.accountURL") {
-		t.Errorf("want a failure naming memory.blob.accountURL, got %v\n%s", err, out)
+	if err == nil || !strings.Contains(string(out), "memory.intranet.site") {
+		t.Errorf("want a failure naming memory.intranet.site, got %v\n%s", err, out)
 	}
 }
 
