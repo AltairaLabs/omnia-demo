@@ -12,13 +12,20 @@
 #   Real:   a system with sign-in, editors and page versions, which a crawler
 #           reads with a service account's read access (and, for the
 #           connector, only what that account may see).
-#   Downstream: there is no sign-in. Anything that can reach the listener can
-#           publish or delete a page (PUT and DELETE under /docs/), so the
-#           NetworkPolicy below admits only the memory-ingest pods, and
-#           the operator publishes through `kubectl port-forward`, which
-#           bypasses it. The crawl is therefore unauthenticated, and no
-#           per-reader permission reaches memory. The PVC is the only copy
-#           of published pages: delete it and they are gone.
+#   Downstream: there is no sign-in, so anything that can reach the listener
+#           can read, publish (PUT) or delete (DELETE) a page, and a page it
+#           publishes is crawled into institutional memory.
+#     - The NetworkPolicy below admits only the memory-ingest pods, but only
+#       where the Workspace does not isolate its namespace. Under Workspace
+#       isolation (the default) the workspace's own policy also admits every
+#       in-namespace pod except sandboxes, and policies add up, so this one
+#       narrows nothing there. What stands between those pods and the intranet
+#       is that no agent has an arbitrary HTTP tool; give one that and it can
+#       publish.
+#     - The operator publishes through `kubectl port-forward`, which does not
+#       pass through this policy.
+#     - The PVC is the only copy of published pages: delete it and they are
+#       gone.
 #
 # There is no HTTPRoute: the intranet is never served outside the namespace.
 apiVersion: apps/v1
@@ -117,9 +124,10 @@ spec:
     requests:
       storage: {{ $in.storageSize }}
 ---
-# Who may reach the intranet: the crawler alone, on 8080. A NetworkPolicy sees
-# ports, not paths, so this is the whole of the access control PUT and DELETE
-# have.
+# Who may reach the intranet: the crawler alone, on 8080, where the Workspace
+# does not isolate its namespace. Under isolation the workspace's own policy
+# admits the other in-namespace pods too (see the stand-in note above). A
+# NetworkPolicy sees ports, not paths, so it cannot tell a read from a PUT.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
