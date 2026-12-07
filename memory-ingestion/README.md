@@ -151,9 +151,9 @@ unreadable), each logged as `skip blob` or `skip file`.
 
 `charts/omnia-demo` with `memory.enabled` (Larkmere Mutual and Wrenmoor Energy):
 
-1. `make azure-memory` (`deploy/azure/memory.sh`) creates a private Blob
+1. `make memory` (`deploy/azure/memory.sh`) creates a private Blob
    container, `<tenant>-documents`, in the storage account named by
-   `memory.storageAccount` in `deploy/azure/site.yaml`, and uploads the
+   `azure.memory.storageAccount` in `deploy/site.yaml`, and uploads the
    tenant's `memory-documents/<tenant>/` into it: only files whose MD5 differs,
    and it deletes blobs with no file behind them. It grants the tenant's
    managed identity `Storage Blob Data Reader` on that one container. The
@@ -161,7 +161,7 @@ unreadable), each logged as `skip blob` or `skip file`.
 2. `templates/ingest.yaml` renders a ServiceAccount and a CronJob, both named
    `memory-ingest`, that run this connector hourly (`memory.schedule`) as the
    tenant's workload identity, reading the container keylessly and posting to
-   the tenant's memory-api. An upgrade never runs it. `make azure-memory`
+   the tenant's memory-api. An upgrade never runs it. `make memory`
    starts a run (`kubectl create job --from=cronjob/memory-ingest`) when the
    documents changed or the CronJob has never run; right after a new grant it
    waits instead, because the grant takes a few minutes to apply: run it again.
@@ -169,7 +169,7 @@ unreadable), each logged as `skip blob` or `skip file`.
 
 An empty container after a successful listing forgets every document of the
 source. That is the design: the manifest is the truth about what the source
-holds. `make azure-memory` therefore refuses to seed from an empty documents
+holds. `make memory` therefore refuses to seed from an empty documents
 directory. A failed listing or credential error sends nothing.
 
 ## Writing your own

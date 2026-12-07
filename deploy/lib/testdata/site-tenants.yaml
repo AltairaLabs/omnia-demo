@@ -1,0 +1,43 @@
+# The cloud-neutral fields the tenant scripts read, with synthetic values, on
+# a fake cloud: the tests copy testdata/fakecloud to deploy/fake in a temp tree.
+cloud: fake
+kubeContext: kind-demo
+models:
+  main: { model: gpt-4o }
+  long: { model: gpt-4o }
+  mini: { model: gpt-5.4-mini }
+  embedding: { model: text-embedding-3-small }
+  realtime: { model: gpt-realtime }
+  stt: { model: whisper }
+  tts: { model: gpt-4o-mini-tts }
+dns:
+  zone: demo.example.com
+gateway:
+  name: omnia
+  namespace: omnia
+  sectionName: https
+dashboardHost: dashboard.demo.example.com
+postgres:
+  cidr: 10.0.4.0/28
+ownerGroups:
+  - 00000000-0000-0000-0000-000000000001
+poppy:
+  upstream:
+    issuer: https://idp.example.com/
+  companies:
+    larkmere-mutual:
+      clientID: client-larkmere
+      clientSecretName: larkmere-upstream
+    wrenmoor-energy:
+      clientID: client-wrenmoor
+      clientSecretName: wrenmoor-upstream
+guardrail:
+  clusterSecretStore: store-demo
+  key: gateway-api-key
+builder:
+  chart: oci://registry.example.com/charts/omnia-arena-builder
+  version: 0.0.0
+  sandboxImage:
+    repository: registry.example.com/sandbox
+    tag: dev
+    digest: sha256:abc

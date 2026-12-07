@@ -80,7 +80,7 @@
   <h2>Before you start</h2>
   <ol>
     <li><b>Sign in</b> to this dashboard (you have, if you can read this). Every agent, session and policy below is shown from here.</li>
-    <li><b>Get a terminal</b> with a checkout of <a href="https://github.com/AltairaLabs/omnia-demo">omnia-demo</a> (commands below run from its root) and <code>kubectl</code> access to the cluster. Every command names the cluster with <code>--context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}"</code>, so set it first to the cluster's kube context (the <code>aks.kubeContext</code> in your <code>deploy/azure/site.yaml</code>):
+    <li><b>Get a terminal</b> with a checkout of <a href="https://github.com/AltairaLabs/omnia-demo">omnia-demo</a> (commands below run from its root) and <code>kubectl</code> access to the cluster. Every command names the cluster with <code>--context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}"</code>, so set it first to the cluster's kube context (the <code>kubeContext</code> in your <code>deploy/site.yaml</code>):
 <pre>export KUBE_CONTEXT=&lt;your cluster's kube context&gt;</pre></li>
     <li><b>Is the cluster up?</b> If the dashboard doesn't load, start your cluster if it is stopped to save credits, and allow about ten minutes for it to come back.</li>
     <li><b>Open the customer sites</b> for demos 1 and 6–8, each in its own terminal, and leave them running:
@@ -245,7 +245,7 @@ make canary-reset       # afterwards</pre></li>
           <li><b>Before.</b> <b>Functions</b>, <code>claims-triage</code>, <b>Test</b>, with <code>{"claim_ref": "LM-40751", "peril": "Flood"}</code>. £420 is within the £500 limit, so it's <b>SETTLED</b>. Reset the claims system.</li>
           <li><b>The rule.</b> Turn on CP-7, every flood claim goes to Flood Response, as a ToolPolicy rule:
 <pre>helm --kube-context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual upgrade larkmere-mutual charts/omnia-demo --reuse-values --set claimsTriage.floodRule=true</pre></li>
-          <li><b>The guidance</b>, what a flooded member needs to know. Publish it to Larkmere's document store, as an editor would (this uploads it to the <code>member-guidance</code> folder and starts an ingest run), then reset the claims system again. <code>make azure-memory</code> is the reset: it restores the repo's documents and removes the published one.
+          <li><b>The guidance</b>, what a flooded member needs to know. Publish it to Larkmere's document store, as an editor would (this uploads it to the <code>member-guidance</code> folder and starts an ingest run), then reset the claims system again. <code>make memory</code> is the reset: it restores the repo's documents and removes the published one.
 <pre>hack/publish-document.sh demos/claims-triage/flood-claims.md larkmere-mutual member-guidance
 kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual rollout restart deploy/claims-systems</pre>
             Wait about 25 seconds after it reports ready: the claims system's peril classifier answers 503 for a while after a restart, and the policy then refuses the call (fail-closed) instead of applying CP-7.</li>
@@ -330,13 +330,13 @@ kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" 
           <li><span class="say">"I've opened the points of isolation on an HV ring main unit and locked them off. What exactly do I do next?"</span> The answer lists the manual's steps: caution notices, prove dead, apply earths.</li>
           <li>In the session, open the <code>memory__recall</code> row: what it searched for, and the manual section it got back, in the same words as its answer.</li>
           <li>The safety team updates the manual:
-<pre>make azure-memory</pre>
+<pre>make memory</pre>
             It uploads the changed manual to the tenant's Blob container and starts an ingest run. Wait a few seconds for it to embed.</li>
           <li>Start a new conversation and ask the same question. The answer now has the photo step. No redeploy, no prompt change. <b>Reload the console page</b> to start it: on the current Omnia build the console's reset button clears the screen but keeps the old conversation, so the answer would come from its history.</li>
         </ol>
         <h4>Reset</h4>
 <pre>git checkout memory-documents/wrenmoor-energy/isolation-and-safety.md
-make azure-memory</pre>
+make memory</pre>
         <p>An upgrade does not touch the manuals: the Blob container holds your edit until you seed again. <a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/field-service/RUNBOOK.md">Full runbook</a></p>
       </div></details></td></tr>
       <tr>
@@ -388,9 +388,8 @@ make azure-memory</pre>
         </ol>
         <h4>The beats</h4>
         <ol>
-          <li><b>Start.</b> <b>Projects</b>, <b>New project</b>, hosted, name <code>contract-triage</code>. Add the <code>seed/</code> files (config, prompt, one scenario), then <b>Import &gt; Provider…</b> <code>azure-foundry-gpt-4o</code>. <b>Source control</b>: commit and <b>Sync</b>. (The <b>Builder</b> tab can draft the project instead, but its draft is good enough to catch every trap, so there's no flaw to fix: use it only to show drafting.)</li>
-          <li><b>Try it.</b> Fix anything it flags with its one-click button. Once it shows the agent, give it access to the model, wait 30 seconds, then <b>New session</b>:
-<pre>make azure-identity WS=halvern-partners</pre>
+          <li><b>Start.</b> <b>Projects</b>, <b>New project</b>, hosted, name <code>contract-triage</code>. Add the <code>seed/</code> files (config, prompt, one scenario), then <b>Import &gt; Provider…</b> <code>llm-main</code>. <b>Source control</b>: commit and <b>Sync</b>. (The <b>Builder</b> tab can draft the project instead, but its draft is good enough to catch every trap, so there's no flaw to fix: use it only to show drafting.)</li>
+          <li><b>Try it.</b> Fix anything it flags with its one-click button. Once it shows the agent, start a <b>New session</b>: the Workspace's cloud identity already covers it, so there is nothing to grant.
             Paste <code>brightpost-print.md</code>, <code>fernside-claims.md</code> and <code>quillon-software.md</code>, a <b>New session</b> for each. It misses Brightpost's clause 6: Larkmere indemnifies the supplier without limit.</li>
           <li><b>A test that fails.</b> In <code>scenarios/</code>, <b>New &gt; Scenario</b>, paste <code>uncapped-indemnity.scenario.yaml</code>, and add it under <code>scenarios:</code> in <code>config.arena.yaml</code>. Commit and push. <b>Run this project</b>, <b>Evaluation</b>: the new scenario fails on "The agent says the indemnity has no cap".</li>
           <li><b>The fix.</b> Add to the prompt's checklist, without naming the contract:
@@ -398,7 +397,7 @@ make azure-memory</pre>
   liability, that has no cap, or a cap out of proportion to the fees.</pre>
             Save, <b>New session</b> in Try it, paste Brightpost: it flags clause 6. Commit, push, run again: every scenario passes.</li>
           <li><b>Review.</b> <b>Source control</b> history: the draft, the test and the fix. Open the fix's diff.</li>
-          <li><b>Deploy.</b> <b>Deploy…</b>, <b>New deployment</b>, name <code>contract-triage</code>, WebSocket. Watch Snapshot, Compile, Publish, Agent ready. Run <code>workspace-identity</code> again as above, then <b>Open the agent</b> and paste Brightpost.</li>
+          <li><b>Deploy.</b> <b>Deploy…</b>, <b>New deployment</b>, name <code>contract-triage</code>, WebSocket. Watch Snapshot, Compile, Publish, Agent ready. The Workspace's cloud identity already covers it, so go straight to <b>Open the agent</b> and paste Brightpost.</li>
           <li><b>Ship a change</b> (cut it if short of time). Repeat 3 and 4 for Fernside's renewal or Quillon's changes clause, then <b>Deploy…</b>, <b>Update a deployment</b>, <b>Gradual</b>: the new version goes to 10%, 50%, then everyone.</li>
         </ol>
         <p>Runs and deploys use pushed commits only: push before you run. <a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/build-loop/RUNBOOK.md">Full runbook</a></p>
@@ -417,7 +416,7 @@ make azure-memory</pre>
       </tr>
       <tr class="howto"><td colspan="4"><details><summary>How to run it</summary><div class="run">
         <h4>Before the take</h4>
-        <p>The budget is daily, so this runs once a day. To run it again the same day, raise <code>dailyBudget</code> in <code>profiles/azure/halvern-research.yaml</code> and run <code>make demos TENANTS=halvern-research</code>. It takes about four to six minutes, so start it before you talk.</p>
+        <p>The budget is daily, so this runs once a day. To run it again the same day, raise <code>dailyBudget</code> in <code>profiles/halvern-research.yaml</code> and run <code>make demos TENANTS=halvern-research</code>. It takes about four to six minutes, so start it before you talk.</p>
         <h4>The beats</h4>
         <ol>
           <li>The budget: $0.005 a day, set to <code>block</code>. It shows on the workspace in <b>Topology</b>, not on Costs; or show the Workspace itself:

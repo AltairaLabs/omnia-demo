@@ -67,10 +67,11 @@ spec:
           # The eval id in demos/pii-chat/canary (hack/build-canary-packs.sh).
           evalDef: promises-outcome
 ---
-# The eval worker's identity. The operator runs the worker as this
-# ServiceAccount (the service group's evalWorker.podOverrides, workspace.yaml)
-# and binds its Role to it; the annotations are the workspace runtime
-# identity's, so the judge gets a Foundry token.
+# The eval worker's ServiceAccount. The operator runs the worker as it (the
+# service group's evalWorker.podOverrides, workspace.yaml) and binds its Role
+# to it. The judge gets its Foundry token from the Workspace cloud identity, so
+# the SA carries no cloud annotations: native ones would make Omnia refuse the
+# worker the cloud identity. With cloudIdentity off, the runtime identity's.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -79,9 +80,11 @@ metadata:
   labels:
     app.kubernetes.io/part-of: {{ .Chart.Name }}
     app.kubernetes.io/component: canary
+  {{- if not .Values.workspace.cloudIdentity.enabled }}
   {{- with .Values.workspace.runtimeIdentity.serviceAccountAnnotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
+  {{- end }}
   {{- end }}
 ---
 # Scripted cardholders calling card support, one conversation at a time, so

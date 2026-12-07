@@ -5,8 +5,8 @@ This chart is an add-on for an existing Omnia installation. With
 public example ingestion service against a private Azure Blob container holding
 the company's documents. It does not install or copy Omnia's private templates.
 `memory.enabled` defaults to `false`: set `memory.blob.accountURL` and
-`memory.blob.container` and turn it on (on Azure, `deploy/azure/site-values.sh`
-does that from the `memory` block of `site.yaml`).
+`memory.blob.container` and turn it on (`deploy/lib/site-values.sh` does that
+from the cloud's answer; on Azure, the `azure.memory` block of `site.yaml`).
 
 Install Omnia separately, with Enterprise institutional ingestion enabled, then
 install this chart:
@@ -29,7 +29,7 @@ Provider with workload identity:
 # tenant.yaml
 namespace: larkmere-mutual
 llm:
-  providerRef: azure-foundry-gpt-4o      # no demo creates a Provider of its own
+  providerRef: llm-main               # no demo creates a Provider of its own
 workspace:
   create: true
   displayName: Larkmere Mutual
@@ -39,11 +39,11 @@ workspace:
       session: { database: { secretRef: { name: omnia-postgres } } }
       memory:
         database: { secretRef: { name: omnia-postgres-memory } }
-        providerRef: { name: azure-foundry-embedding }   # memory needs one
-  runtimeServiceAccount:                 # every agent runs as this SA
-    name: omnia-runtime-wi
-    annotations: { azure.workload.identity/client-id: <client-id> }
-    podLabels: { azure.workload.identity/use: "true" }
+        providerRef: { name: embedding }     # memory needs one
+  cloudIdentity:                         # Workspace cloud identity `models`:
+    azure:                               # federate system:serviceaccount:larkmere-mutual:omnia-identity-models
+      tenantID: <tenant-id>
+      clientID: <client-id>
 mortgageUnderwriting: { enabled: true }
 claimsTriage: { enabled: true }
 piiChat: { enabled: true }
@@ -105,7 +105,7 @@ Wrenmoor Energy, the wind and solar supplier, has four agents and a website:
   itself).
 - `fieldService` — the field-service copilot (chat), answering from the field
   manuals in `memory-documents/wrenmoor-energy/`. They reach it as
-  institutional memory: `make azure-memory` seeds them into the tenant's Blob
+  institutional memory: `make memory` seeds them into the tenant's Blob
   container and the `memory-ingest` CronJob (enabled with `memory.enabled`)
   reads them from there.
 
@@ -163,7 +163,7 @@ corpus's types and relations (`<workspace>-memory`, or `galaxy.policyName`) and
 points the Workspace's memory services at it.
 
 ```yaml
-galaxy: { enabled: true }   # profiles/azure/larkmere-mutual.yaml
+galaxy: { enabled: true }   # profiles/larkmere-mutual.yaml
 ```
 
 The seed is a Job named after the seeder image and the fixture, so each new

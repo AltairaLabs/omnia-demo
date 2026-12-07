@@ -33,14 +33,13 @@ notes/
 # Compiled PromptPack JSON from markdown sources (generated during Helm chart build)
 **/*.compiled.json
 
-# Your Omnia install's inputs (deploy/azure/site.example.yaml is the template)
+# Your Omnia install's inputs (deploy/azure/site.example.yaml is the template).
+# deploy/azure/site.yaml is where it used to live; keep it ignored too.
+deploy/site.yaml
 deploy/azure/site.yaml
 
-# The last `make images` dev build (Makefile)
-.images.env
-
-# A test-only site file holding a deployment's real values, for the render
-# comparison in deploy/azure (TestRenderedTenantsUnchanged). Never commit it.
+# A local site file holding a deployment's real values (kept out of git; the
+# committed renders in deploy/azure/testdata/golden use synthetic ones).
 deploy/azure/testdata/site-ours.yaml
 
 # Arena configs with a deploy: profile for one install (promptarena deploy

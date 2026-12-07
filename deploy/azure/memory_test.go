@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/AltairaLabs/omnia-demo/deploy/scripttest"
 )
 
 const (
@@ -67,7 +69,7 @@ const memScript = `export SITE="$PWD/testdata/${SITEFILE}"; bash ./memory.sh
 `
 
 func TestMemoryRerunWithNothingChangedWritesNothing(t *testing.T) {
-	log, out, err := runScript(t, memScript, memEnv(memDocs(t), nil), memFixtures())
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), nil), memFixtures())
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -85,7 +87,7 @@ func TestMemoryRerunWithNothingChangedWritesNothing(t *testing.T) {
 func TestMemoryUploadsOnlyAChangedFile(t *testing.T) {
 	fx := memFixtures()
 	fx["*storage_blob_show*_-n_a.md_*"] = md5b64("an older alpha\n")
-	log, out, err := runScript(t, memScript, memEnv(memDocs(t), nil), fx)
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), nil), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -103,7 +105,7 @@ func TestMemoryUploadsOnlyAChangedFile(t *testing.T) {
 }
 
 func TestMemoryUploadsANewFile(t *testing.T) {
-	log, out, err := runScript(t, memScript, map[string]string{
+	log, out, err := scripttest.Run(t, memScript, map[string]string{
 		"SITEFILE": "site-full.yaml", "DOCS_DIR": memDocs(t),
 		"PROFILES_DIR":  mustAbs(t, "testdata/memprofiles"),
 		"FAKE_FAIL":     "az storage blob show*-n b.md *",
@@ -120,7 +122,7 @@ func TestMemoryUploadsANewFile(t *testing.T) {
 func TestMemoryDeletesARemovedDocument(t *testing.T) {
 	fx := memFixtures()
 	fx["*storage_blob_list*"] = "a.md\nb.md\ngone.md"
-	log, out, err := runScript(t, memScript, memEnv(memDocs(t), nil), fx)
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), nil), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -135,7 +137,7 @@ func TestMemoryDeletesARemovedDocument(t *testing.T) {
 }
 
 func TestMemoryCreatesAMissingContainerPrivate(t *testing.T) {
-	log, out, err := runScript(t, memScript, map[string]string{
+	log, out, err := scripttest.Run(t, memScript, map[string]string{
 		"SITEFILE": "site-full.yaml", "DOCS_DIR": memDocs(t),
 		"PROFILES_DIR":  mustAbs(t, "testdata/memprofiles"),
 		"FAKE_FAIL":     "az storage container show*",
@@ -154,26 +156,26 @@ func TestMemoryCreatesAMissingContainerPrivate(t *testing.T) {
 }
 
 func TestMemoryStopsWhenTheContainerLookupIsRefused(t *testing.T) {
-	log, out, err := runScript(t, memScript, map[string]string{
+	log, out, err := scripttest.Run(t, memScript, map[string]string{
 		"SITEFILE": "site-full.yaml", "DOCS_DIR": memDocs(t),
 		"PROFILES_DIR":  mustAbs(t, "testdata/memprofiles"),
 		"FAKE_FAIL":     "az storage container show*",
 		"FAKE_FAIL_MSG": "(AuthorizationPermissionMismatch) This request is not authorized.",
 	}, memFixtures())
-	if exitCode(err) != 1 || !strings.Contains(out, "AuthorizationPermissionMismatch") {
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "AuthorizationPermissionMismatch") {
 		t.Fatalf("want exit 1 showing the error, got %v (%s)", err, out)
 	}
 	assertNoWrites(t, log)
 }
 
 func TestMemoryStopsWhenABlobLookupIsRefused(t *testing.T) {
-	log, out, err := runScript(t, memScript, map[string]string{
+	log, out, err := scripttest.Run(t, memScript, map[string]string{
 		"SITEFILE": "site-full.yaml", "DOCS_DIR": memDocs(t),
 		"PROFILES_DIR":  mustAbs(t, "testdata/memprofiles"),
 		"FAKE_FAIL":     "az storage blob show*",
 		"FAKE_FAIL_MSG": "(AuthorizationFailed) no rights",
 	}, memFixtures())
-	if exitCode(err) != 1 {
+	if scripttest.ExitCode(err) != 1 {
 		t.Fatalf("want exit 1, got %v (%s)", err, out)
 	}
 	assertNoWrites(t, log)
@@ -182,7 +184,7 @@ func TestMemoryStopsWhenABlobLookupIsRefused(t *testing.T) {
 func TestMemoryGrantScopeIsTheContainer(t *testing.T) {
 	fx := memFixtures()
 	fx["*role_assignment_list*"] = ""
-	log, out, err := runScript(t, memScript, memEnv(memDocs(t), nil), fx)
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), nil), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -205,7 +207,7 @@ func TestMemoryGrantScopeIsTheContainer(t *testing.T) {
 }
 
 func TestMemoryHeldGrantIsNotRepeated(t *testing.T) {
-	log, out, err := runScript(t, memScript, memEnv(memDocs(t), nil), memFixtures())
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), nil), memFixtures())
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -218,11 +220,11 @@ func TestMemoryHeldGrantIsNotRepeated(t *testing.T) {
 }
 
 func TestMemoryWithoutABlockIsANoOp(t *testing.T) {
-	log, out, err := runScript(t, memScript, map[string]string{"SITEFILE": "site-min.yaml"}, nil)
+	log, out, err := scripttest.Run(t, memScript, map[string]string{"SITEFILE": "site-min.yaml"}, nil)
 	if err != nil {
 		t.Fatal(err, out)
 	}
-	if !strings.Contains(out, "no memory block in site.yaml: nothing to do") {
+	if !strings.Contains(out, "no azure.memory block in site.yaml: nothing to do") {
 		t.Errorf("out: %q", out)
 	}
 	if len(log) != 0 {
@@ -233,7 +235,7 @@ func TestMemoryWithoutABlockIsANoOp(t *testing.T) {
 func TestMemoryDryRunWritesNothing(t *testing.T) {
 	fx := memFixtures()
 	fx["*storage_blob_show*_-n_a.md_*"] = "stale"
-	log, out, err := runScript(t, memScript, memEnv(memDocs(t), map[string]string{
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), map[string]string{
 		"DRY_RUN": "1", "FAKE_FAIL": "az storage container show*",
 		"FAKE_FAIL_MSG": "(ContainerNotFound) does not exist",
 	}), fx)
@@ -252,7 +254,7 @@ func TestMemoryDryRunWritesNothing(t *testing.T) {
 func TestMemoryStartsARunWhenTheCronJobExists(t *testing.T) {
 	fx := memFixtures()
 	fx["*storage_blob_show*_-n_a.md_*"] = "stale"
-	log, out, err := runScript(t, memScript, memEnv(memDocs(t), nil), fx)
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), nil), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -270,7 +272,7 @@ func TestMemoryNoJobWhenTheCronJobIsAbsent(t *testing.T) {
 	fx["*storage_blob_show*_-n_a.md_*"] = "stale"
 	env := memEnv(memDocs(t), map[string]string{"FAKE_FAIL": "kubectl*get cronjob*",
 		"FAKE_FAIL_MSG": `Error from server (NotFound): cronjobs.batch "memory-ingest" not found`})
-	log, out, err := runScript(t, memScript, env, fx)
+	log, out, err := scripttest.Run(t, memScript, env, fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -289,8 +291,8 @@ func TestMemoryStopsWhenTheClusterDoesNotAnswer(t *testing.T) {
 	fx["*storage_blob_show*_-n_a.md_*"] = "stale"
 	env := memEnv(memDocs(t), map[string]string{"FAKE_FAIL": "kubectl*get cronjob*",
 		"FAKE_FAIL_MSG": "Unable to connect to the server: dial tcp: lookup example: no such host"})
-	log, out, err := runScript(t, memScript, env, fx)
-	if exitCode(err) != 1 || !strings.Contains(out, "Unable to connect") {
+	log, out, err := scripttest.Run(t, memScript, env, fx)
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "Unable to connect") {
 		t.Fatalf("want exit 1 showing the error, got %v (%s)", err, out)
 	}
 	if strings.Contains(out, "make demos first") || count(log, "create job") != 0 {
@@ -299,7 +301,7 @@ func TestMemoryStopsWhenTheClusterDoesNotAnswer(t *testing.T) {
 }
 
 func TestMemoryTenantsComeFromProfiles(t *testing.T) {
-	log, out, err := runScript(t, memScript, memEnv(memDocs(t), nil), memFixtures())
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), nil), memFixtures())
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -316,7 +318,7 @@ func TestMemoryTenantsComeFromProfiles(t *testing.T) {
 
 func TestMemoryRealProfiles(t *testing.T) {
 	docs, _ := filepath.Abs("../../memory-documents")
-	log, out, err := runScript(t, memScript, map[string]string{
+	log, out, err := scripttest.Run(t, memScript, map[string]string{
 		"SITEFILE": "site-full.yaml", "DOCS_DIR": docs,
 		"FAKE_FAIL": "az storage blob show*", "FAKE_FAIL_MSG": "(BlobNotFound) does not exist",
 	}, memFixtures())
@@ -351,7 +353,7 @@ func mustAbs(t *testing.T, p string) string {
 func TestMemoryStartsTheFirstRunWhenTheCronJobHasNeverRun(t *testing.T) {
 	fx := memFixtures()
 	fx["*get_jobs*"] = ""
-	log, out, err := runScript(t, memScript, memEnv(memDocs(t), nil), fx)
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), nil), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -368,7 +370,7 @@ func TestMemoryStartsNothingWhenAJobAlreadyRan(t *testing.T) {
 	// Matched by owner name alone as well as by name prefix.
 	fx := memFixtures()
 	fx["*get_jobs*"] = "manual-run-9 CronJob/memory-ingest "
-	log, out, err := runScript(t, memScript, memEnv(memDocs(t), nil), fx)
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), nil), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -381,7 +383,7 @@ func TestMemoryDoesNotStartAJobRightAfterANewGrant(t *testing.T) {
 	fx := memFixtures()
 	fx["*role_assignment_list*"] = ""
 	fx["*get_jobs*"] = ""
-	log, out, err := runScript(t, memScript, memEnv(memDocs(t), nil), fx)
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), nil), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -391,14 +393,14 @@ func TestMemoryDoesNotStartAJobRightAfterANewGrant(t *testing.T) {
 	if count(log, "create job") != 0 {
 		t.Errorf("a Job would 403 before the grant propagates: %v", log)
 	}
-	if !strings.Contains(out, "few minutes to propagate") || !strings.Contains(out, "Re-run make azure-memory") {
+	if !strings.Contains(out, "few minutes to propagate") || !strings.Contains(out, "Re-run make memory") {
 		t.Errorf("should say to wait and re-run: %q", out)
 	}
 }
 
 func TestMemoryIgnoresAzWarningsOnStderr(t *testing.T) {
 	env := memEnv(memDocs(t), map[string]string{"FAKE_STDERR": "WARNING: a deprecation notice"})
-	log, out, err := runScript(t, memScript, env, memFixtures())
+	log, out, err := scripttest.Run(t, memScript, env, memFixtures())
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -410,8 +412,8 @@ func TestMemoryRefusesAnEmptyDocumentsDirectory(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(docs, "mem-a"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	log, out, err := runScript(t, memScript, memEnv(docs, nil), memFixtures())
-	if exitCode(err) != 1 || !strings.Contains(out, "no documents in") {
+	log, out, err := scripttest.Run(t, memScript, memEnv(docs, nil), memFixtures())
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "no documents in") {
 		t.Fatalf("want exit 1 naming the empty directory, got %v (%s)", err, out)
 	}
 	assertNoWrites(t, log)
@@ -451,7 +453,7 @@ func memNestedFixtures() map[string]string {
 func TestMemoryUploadsANestedFileUnderItsFolder(t *testing.T) {
 	fx := memNestedFixtures()
 	fx["*storage_blob_show*_-n_member-guidance_g.md_*"] = "stale"
-	log, out, err := runScript(t, memScript, memEnv(memDocsNested(t), nil), fx)
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocsNested(t), nil), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -466,7 +468,7 @@ func TestMemoryUploadsANestedFileUnderItsFolder(t *testing.T) {
 }
 
 func TestMemoryNestedUnchangedWritesNothing(t *testing.T) {
-	log, out, err := runScript(t, memScript, memEnv(memDocsNested(t), nil), memNestedFixtures())
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocsNested(t), nil), memNestedFixtures())
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -480,7 +482,7 @@ func TestMemoryNestedUnchangedWritesNothing(t *testing.T) {
 func TestMemoryDeletesANestedBlobWithNoFile(t *testing.T) {
 	fx := memNestedFixtures()
 	fx["*storage_blob_list*"] = "a.md\nb.md\nmember-guidance/g.md\nmember-guidance/gone.md"
-	log, out, err := runScript(t, memScript, memEnv(memDocsNested(t), nil), fx)
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocsNested(t), nil), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -497,8 +499,8 @@ func TestMemoryRefusesADirectoryHoldingOnlyDotfiles(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(docs, "mem-a", ".git", "x.md"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	log, out, err := runScript(t, memScript, memEnv(docs, nil), memFixtures())
-	if exitCode(err) != 1 || !strings.Contains(out, "no documents in") {
+	log, out, err := scripttest.Run(t, memScript, memEnv(docs, nil), memFixtures())
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "no documents in") {
 		t.Fatalf("want exit 1, got %v (%s)", err, out)
 	}
 	assertNoWrites(t, log)
@@ -517,7 +519,7 @@ func publishDoc(t *testing.T) string {
 }
 
 func TestPublishDocumentUploadsToTheFolderAndStartsARun(t *testing.T) {
-	log, out, err := runScript(t, publishScript, map[string]string{"SITEFILE": "site-full.yaml", "DOC": publishDoc(t)}, nil)
+	log, out, err := scripttest.Run(t, publishScript, map[string]string{"SITEFILE": "site-full.yaml", "DOC": publishDoc(t)}, nil)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -537,7 +539,7 @@ func TestPublishDocumentUploadsToTheFolderAndStartsARun(t *testing.T) {
 }
 
 func TestPublishDocumentHonoursContext(t *testing.T) {
-	log, out, err := runScript(t, publishScript, map[string]string{"SITEFILE": "site-full.yaml", "DOC": publishDoc(t), "CONTEXT": "other-ctx"}, nil)
+	log, out, err := scripttest.Run(t, publishScript, map[string]string{"SITEFILE": "site-full.yaml", "DOC": publishDoc(t), "CONTEXT": "other-ctx"}, nil)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -549,7 +551,7 @@ func TestPublishDocumentHonoursContext(t *testing.T) {
 // An ambient KUBE_CONTEXT (a shell left pointing elsewhere) must not move the
 // job off the cluster of the site whose storage account the script writes to.
 func TestPublishDocumentIgnoresAmbientKubeContext(t *testing.T) {
-	log, out, err := runScript(t, publishScript, map[string]string{"SITEFILE": "site-full.yaml", "DOC": publishDoc(t), "KUBE_CONTEXT": "other-ctx"}, nil)
+	log, out, err := scripttest.Run(t, publishScript, map[string]string{"SITEFILE": "site-full.yaml", "DOC": publishDoc(t), "KUBE_CONTEXT": "other-ctx"}, nil)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -558,7 +560,7 @@ func TestPublishDocumentIgnoresAmbientKubeContext(t *testing.T) {
 
 // Re-publishing identical content would bump modified_at and re-embed it.
 func TestPublishDocumentSkipsAnIdenticalBlob(t *testing.T) {
-	log, out, err := runScript(t, publishScript, map[string]string{"SITEFILE": "site-full.yaml", "DOC": publishDoc(t)},
+	log, out, err := scripttest.Run(t, publishScript, map[string]string{"SITEFILE": "site-full.yaml", "DOC": publishDoc(t)},
 		map[string]string{"*storage_blob_show*": md5b64("flood\n")})
 	if err != nil {
 		t.Fatal(err, out)
@@ -573,9 +575,9 @@ func TestPublishDocumentSkipsAnIdenticalBlob(t *testing.T) {
 }
 
 func TestPublishDocumentStopsWhenTheBlobLookupIsRefused(t *testing.T) {
-	log, out, err := runScript(t, publishScript, map[string]string{"SITEFILE": "site-full.yaml", "DOC": publishDoc(t),
+	log, out, err := scripttest.Run(t, publishScript, map[string]string{"SITEFILE": "site-full.yaml", "DOC": publishDoc(t),
 		"FAKE_FAIL": "az storage blob show*", "FAKE_FAIL_MSG": "(AuthorizationFailed) no rights"}, nil)
-	if exitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") {
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") {
 		t.Fatalf("want exit 1 showing the error, got %v (%s)", err, out)
 	}
 	if count(log, "storage blob upload") != 0 || count(log, "create job") != 0 {
@@ -584,7 +586,7 @@ func TestPublishDocumentStopsWhenTheBlobLookupIsRefused(t *testing.T) {
 }
 
 func TestPublishDocumentUploadsWhenTheBlobIsNew(t *testing.T) {
-	log, out, err := runScript(t, publishScript, map[string]string{"SITEFILE": "site-full.yaml", "DOC": publishDoc(t),
+	log, out, err := scripttest.Run(t, publishScript, map[string]string{"SITEFILE": "site-full.yaml", "DOC": publishDoc(t),
 		"FAKE_FAIL": "az storage blob show*", "FAKE_FAIL_MSG": "(BlobNotFound) The specified blob does not exist."}, nil)
 	if err != nil {
 		t.Fatal(err, out)
@@ -595,7 +597,7 @@ func TestPublishDocumentUploadsWhenTheBlobIsNew(t *testing.T) {
 }
 
 func TestPublishDocumentDryRunWritesNothing(t *testing.T) {
-	log, out, err := runScript(t, publishScript, map[string]string{"SITEFILE": "site-full.yaml", "DOC": publishDoc(t), "DRY_RUN": "1"}, nil)
+	log, out, err := scripttest.Run(t, publishScript, map[string]string{"SITEFILE": "site-full.yaml", "DOC": publishDoc(t), "DRY_RUN": "1"}, nil)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -608,8 +610,8 @@ func TestPublishDocumentDryRunWritesNothing(t *testing.T) {
 }
 
 func TestPublishDocumentNeedsAMemoryBlock(t *testing.T) {
-	log, out, err := runScript(t, publishScript, map[string]string{"SITEFILE": "site-min.yaml", "DOC": publishDoc(t)}, nil)
-	if exitCode(err) == 0 || !strings.Contains(out, "memory") {
+	log, out, err := scripttest.Run(t, publishScript, map[string]string{"SITEFILE": "site-min.yaml", "DOC": publishDoc(t)}, nil)
+	if scripttest.ExitCode(err) == 0 || !strings.Contains(out, "memory") {
 		t.Fatalf("want a failure naming the memory block, got %v (%s)", err, out)
 	}
 	if len(log) != 0 {
@@ -618,8 +620,8 @@ func TestPublishDocumentNeedsAMemoryBlock(t *testing.T) {
 }
 
 func TestPublishDocumentNeedsAFile(t *testing.T) {
-	log, out, err := runScript(t, publishScript, map[string]string{"SITEFILE": "site-full.yaml", "DOC": "/no/such/file.md"}, nil)
-	if exitCode(err) == 0 || !strings.Contains(out, "no such file") {
+	log, out, err := scripttest.Run(t, publishScript, map[string]string{"SITEFILE": "site-full.yaml", "DOC": "/no/such/file.md"}, nil)
+	if scripttest.ExitCode(err) == 0 || !strings.Contains(out, "no such file") {
 		t.Fatalf("want a failure, got %v (%s)", err, out)
 	}
 	if len(log) != 0 {
@@ -633,9 +635,9 @@ const publishFolderScript = `export SITE="$PWD/testdata/${SITEFILE}"; bash ../..
 func TestPublishDocumentRejectsAnUnsafeFolder(t *testing.T) {
 	for _, folder := range []string{"../x", "a/../b", "a/./b", ".", "..", "/", "///", "a//b", "a b", "a/b c", "a/é", "a;b", "a\\b"} {
 		t.Run(folder, func(t *testing.T) {
-			log, out, err := runScript(t, publishFolderScript,
+			log, out, err := scripttest.Run(t, publishFolderScript,
 				map[string]string{"SITEFILE": "site-full.yaml", "DOC": publishDoc(t), "FOLDER": folder}, nil)
-			if exitCode(err) != 1 || !strings.Contains(out, "folder") {
+			if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "folder") {
 				t.Fatalf("want exit 1 naming the folder, got %v (%s)", err, out)
 			}
 			if len(log) != 0 {
@@ -651,7 +653,7 @@ func TestPublishDocumentAcceptsANestedFolder(t *testing.T) {
 		"//member-guidance//":  "member-guidance/flood-claims.md",
 		"/a.b/c_d-e/":          "a.b/c_d-e/flood-claims.md",
 	} {
-		log, out, err := runScript(t, publishFolderScript,
+		log, out, err := scripttest.Run(t, publishFolderScript,
 			map[string]string{"SITEFILE": "site-full.yaml", "DOC": publishDoc(t), "FOLDER": folder}, nil)
 		if err != nil {
 			t.Fatal(folder, err, out)
@@ -685,9 +687,9 @@ func TestPublishDocumentRejectsUnsafeArguments(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			log, out, err := runScript(t, publishArgsScript, map[string]string{
+			log, out, err := scripttest.Run(t, publishArgsScript, map[string]string{
 				"SITEFILE": "site-full.yaml", "DOC": c.doc, "TENANT": c.tenant, "FOLDER": c.folder}, nil)
-			if exitCode(err) != 1 {
+			if scripttest.ExitCode(err) != 1 {
 				t.Fatalf("want exit 1, got %v (%s)", err, out)
 			}
 			if len(log) != 0 {
@@ -700,7 +702,7 @@ func TestPublishDocumentRejectsUnsafeArguments(t *testing.T) {
 func TestMemoryOldHookJobDoesNotCountAsARun(t *testing.T) {
 	fx := memFixtures()
 	fx["*get_jobs*"] = "omnia-demo-memory-ingest \n"
-	log, out, err := runScript(t, memScript, memEnv(memDocs(t), nil), fx)
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), nil), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -712,7 +714,7 @@ func TestMemoryOldHookJobDoesNotCountAsARun(t *testing.T) {
 func TestMemoryJobNamedMemoryIngestDashCounts(t *testing.T) {
 	fx := memFixtures()
 	fx["*get_jobs*"] = "memory-ingest-123 \n"
-	log, out, err := runScript(t, memScript, memEnv(memDocs(t), nil), fx)
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), nil), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -724,7 +726,7 @@ func TestMemoryJobNamedMemoryIngestDashCounts(t *testing.T) {
 func TestMemoryJobOwnedByTheCronJobCounts(t *testing.T) {
 	fx := memFixtures()
 	fx["*get_jobs*"] = "some-other-name CronJob/memory-ingest \n"
-	log, out, err := runScript(t, memScript, memEnv(memDocs(t), nil), fx)
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), nil), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}

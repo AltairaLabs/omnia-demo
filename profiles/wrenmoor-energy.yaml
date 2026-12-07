@@ -5,6 +5,28 @@
 workspace:
   displayName: Wrenmoor Energy
   description: Renewable wind and solar supplier. Customer assistant, on-call operations, field service and grid analytics.
+  # Isolation admits the Halvern catalogue (halvern-partners.yaml,
+  # catalogue.proxies), which serves this tenant's site behind the dashboard
+  # sign-in: that pod, from that namespace, on the site's port and on HBONE.
+  # The tenant is ambient with a waypoint, so the catalogue's request reaches
+  # the waypoint as HBONE on 15008, never on 8080. At L4 that lets the
+  # catalogue pod reach any service here through the waypoint; narrowing it
+  # to the site needs an Istio AuthorizationPolicy on the waypoint (a
+  # follow-up).
+  networkPolicy:
+    allowFrom:
+      - peers:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: halvern-partners
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/name: demo-catalogue
+        ports:
+          - port: 8080
+            protocol: TCP
+          - port: 15008
+            protocol: TCP
   # The enforced cost budget demo (Omnia beta.22): a small daily budget that
   # an evaluation or load-test run will reach. At 100% `block` refuses new
   # conversations and holds Arena runs; cost analytics shows why. Warning
@@ -34,8 +56,8 @@ dataAnalyst: { enabled: true }
 # PeerAuthentication it would need a workload-scoped PERMISSIVE one (Omnia's
 # "Sandboxes and a service mesh").
 #
-# Its image (omnia-demo-analyst-sandbox) has no ghcr tag yet: `make images`
-# builds it into the dev registry, or run the publish workflow and pin its
+# Its image (omnia-demo-analyst-sandbox) has no ghcr tag yet: your own build
+# (IMAGE_REGISTRY, IMAGE_TAG), or run the publish workflow and pin its
 # sha-<short> here as image.tag, like the pins in common.yaml. Without one the
 # sandbox pod can't pull, and the first tool call times out.
 analystWorkbench:
@@ -57,7 +79,7 @@ poppy:
   # hosts and ids below that come from your install (auth.issuer,
   # auth.gateway.upstream.issuer and clientID, auth.accessTokens.audiences,
   # account.audience, account.encryption.vaultURL) are set by
-  # deploy/azure/site-values.sh from site.yaml.
+  # deploy/lib/site-values.sh from site.yaml.
   # The Company Agent, wrenmoor-outages, at https://<domain>/poppy. Its one
   # tool, outage_status, calls wren-account's /wren/outage-status, so the
   # wren image pinned in common.yaml must include that route (checked in
@@ -102,7 +124,7 @@ poppy:
       kmsProvider: azure-keyvault
       keyID: omnia-connections
       secretRef: { name: kms-credentials }
-      # vaultURL, your Key Vault (site.yaml keyVault.name); privacy-api reaches
+      # vaultURL, your Key Vault (site.yaml azure.keyVault.name); privacy-api reaches
       # it keylessly (Omnia #4466).
     # account.audience, the account API's audience (the stub accepts only tokens
     # for it), is set from site.yaml.

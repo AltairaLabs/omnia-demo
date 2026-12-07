@@ -1,128 +1,150 @@
 # Install the demo tenants into an Omnia install.
 #
 # One Workspace per company in the fictional cast, each an omnia-demo release
-# in its own namespace. The platform-specific values live in profiles/<PROFILE>/
-# (common.yaml under one file per tenant). The azure profile installs onto your
-# Omnia on AKS, described by deploy/azure/site.yaml (copy site.example.yaml): per
-# tenant it makes the workspace's Azure side (deploy/azure/tenant.sh), installs
-# the chart with the profile and your site's values (deploy/azure/site-values.sh),
-# then federates the agents (deploy/azure/identity.sh).
+# in its own namespace. The values common to every tenant, and one file per
+# tenant, live in profiles/. Your install is described by deploy/site.yaml
+# (copy deploy/<cloud>/site.example.yaml): its top-level `cloud:` names the
+# cloud, and `kubeContext:` the cluster every kubectl and helm here uses.
 #
+# A cloud step (tenant, poppy, memory, storage, ...) runs
+# deploy/<cloud>/<step>.sh for the site's cloud; a cloud with no such script
+# fails with "<step> is not available on cloud <cloud>". demos, builder,
+# omnia-values and lint run the same scripts on every cloud (deploy/lib),
+# which ask the cloud's deploy/<cloud>/hooks.sh what only it knows
+# (deploy/README.md); a cloud without hooks.sh fails naming it. Everything else
+# here (canary, research, smoke) is the same on every cloud.
+#
+#   make tenant WS=<tenant>             a tenant's cloud side, then its workspace chart
 #   make demos                          every tenant
 #   make demos TENANTS=wrenmoor-energy  one tenant
 #   make builder                        the Arena builder, for Halvern Partners
-#   make images                         build every image into the dev registry
+#   make demos IMAGE_REGISTRY=<registry> IMAGE_TAG=<tag>
+#                                       run every image from a registry you built
+#                                       into, instead of the chart's pins (both or neither)
 #
-# `make images` builds each demo image into your registry (site.yaml images.*)
-# with `az acr build`, tagged dev-<commit>, and records the registry and tag in
-# .images.env. While that file exists, `make demos` runs
-# every image from that build instead of the azure profile's pins; delete it to
-# go back. Nothing is published from this repository.
+# Building dev images is not done here: it needs source and registry access
+# only maintainers have, so it lives in internal tooling. Nothing is published
+# from this repository.
 #
-# Requires deploy/azure/site.yaml, mikefarah yq v4, and az/kubectl/helm access to
-# your cluster. SITE points at another site file (make lint SITE=...).
+# Requires deploy/site.yaml, mikefarah yq v4, and your cloud's CLI and
+# kubectl/helm access to your cluster. SITE points at another site file
+# (make lint SITE=...).
 
 SHELL := bash
 
-PROFILE          ?= azure
 # ellens-assistant is not a company: it is the person's side of the Poppy demo
-# (profiles/azure/ellens-assistant.yaml). Its first install needs, in order:
-# `make azure-tenant WS=ellens-assistant` (the namespace),
+# (profiles/ellens-assistant.yaml). Its first install needs, in order:
+# `make tenant WS=ellens-assistant` (the namespace),
 # `CONTEXT=$(KUBE_CONTEXT) hack/personal-agent-keys.sh` (its keys) and
-# `make images` (no personal-agent image is pinned yet); without the keys or
+# your own image build (IMAGE_REGISTRY and IMAGE_TAG; no personal-agent image is pinned yet); without the keys or
 # the image, `make demos` waits out its 10m timeout.
 # ellens-assistant before halvern-partners: the catalogue's nginx (in halvern-partners) resolves assistant-page.ellens-assistant at start and crashes if that Service doesn't exist yet.
 TENANTS          ?= larkmere-mutual wrenmoor-energy ellens-assistant halvern-partners halvern-research
-# Your install's description; the kubectl/helm context comes from it too.
-SITE             ?= deploy/azure/site.yaml
+# Your install's description: its cloud and kubectl/helm context.
+SITE             ?= deploy/site.yaml
 export SITE
 CHART            ?= charts/omnia-demo
 BUILDER_TENANT   ?= halvern-partners
-BUILDER_PROVIDER ?= azure-foundry-gpt-5-4-mini
+BUILDER_PROVIDER ?= llm-mini
 
-# The canary, research and build-loop targets name their cluster by hand:
-# KUBE_CONTEXT is aks.kubeContext in your site.yaml.
-KUBE_CONTEXT     ?= $(or $(shell yq e '.aks.kubeContext | select(. != null)' $(SITE) 2>/dev/null),$(error aks.kubeContext not found in $(SITE): copy deploy/azure/site.example.yaml to deploy/azure/site.yaml and fill it in))
+# Where deploy/azure/site.yaml was before the site file moved up a level.
+OLD_SITE ?= deploy/azure/site.yaml
+ifeq ($(wildcard $(SITE)),)
+ifneq ($(wildcard $(OLD_SITE)),)
+$(error $(SITE) not found: move $(OLD_SITE) to deploy/site.yaml, nest its cloud fields under azure:, and add top-level cloud: azure and kubeContext: (see deploy/azure/site.example.yaml))
+endif
+$(error no site file: copy deploy/<cloud>/site.example.yaml to deploy/site.yaml)
+endif
+
+# The cloud and the cluster come from the site file. The canary, research and
+# build-loop targets name their cluster by hand: KUBE_CONTEXT is kubeContext.
+CLOUD        := $(shell yq e '.cloud | select(. != null)' $(SITE) 2>/dev/null)
+KUBE_CONTEXT := $(shell yq e '.kubeContext | select(. != null)' $(SITE) 2>/dev/null)
+ifeq ($(CLOUD),)
+$(error cloud not found in $(SITE): copy deploy/<cloud>/site.example.yaml to deploy/site.yaml and fill it in)
+endif
+ifeq ($(KUBE_CONTEXT),)
+$(error kubeContext not found in $(SITE): copy deploy/<cloud>/site.example.yaml to deploy/site.yaml and fill it in)
+endif
 KUBECTL := kubectl --context $(KUBE_CONTEXT)
-PROFILE_DIR := profiles/$(PROFILE)
+# The tenant profiles: the same on every cloud (they name model roles, not models).
+PROFILE_DIR := profiles
 
-# The last `make images` build, if any, is in .images.env (IMAGE_REGISTRY and
-# IMAGE_TAG). `make demos` reads it when its recipe runs, not when make starts,
-# so `make images demos` deploys the build it just made.
-IMAGE_ENV := .images.env
+# dispatch,<step>: the shell to run deploy/$(CLOUD)/<step>.sh, which first
+# fails clearly when the site's cloud has no such script.
+define need
+test -f deploy/$(CLOUD)/$(1).sh || { echo "$(1) is not available on cloud $(CLOUD) (no deploy/$(CLOUD)/$(1).sh)" >&2; exit 1; }
+endef
+define dispatch
+$(call need,$(1)); deploy/$(CLOUD)/$(1).sh
+endef
+# neutral,<script>: the shell to run deploy/lib/<script>.sh, the same on every
+# cloud, which first fails clearly when the site's cloud has no hooks.sh.
+define need_hooks
+test -f deploy/$(CLOUD)/hooks.sh || { echo "cloud $(CLOUD) has no deploy/$(CLOUD)/hooks.sh" >&2; exit 1; }
+endef
+define neutral
+$(call need_hooks); deploy/lib/$(1).sh
+endef
 
-# name,build context,Dockerfile — the images publish.yml builds, by repository.
-IMAGES := \
-  omnia-demo-memory-ingestion,memory-ingestion,memory-ingestion/Dockerfile \
-  omnia-demo-memory-seeder,.,services/memory-seeder/Dockerfile \
-  omnia-demo-mortgage-underwriting,.,services/mortgage-underwriting/Dockerfile \
-  omnia-demo-personal-agent,.,services/personal-agent/Dockerfile \
-  omnia-demo-sharepoint-adapter,.,services/sharepoint-adapter/Dockerfile \
-  omnia-demo-sites,.,services/demo-sites/Dockerfile \
-  omnia-demo-analyst-sandbox,services/analyst-sandbox,services/analyst-sandbox/Dockerfile
+# Dev images: both or neither (deploy/lib/demos.sh enforces it before any write).
+IMAGE_REGISTRY ?=
+IMAGE_TAG      ?=
 
-.PHONY: demos builder lint images azure-tenant azure-tenant-remove azure-identity azure-poppy azure-storage azure-memory omnia-values
+.PHONY: demos builder lint tenant tenant-remove poppy storage memory omnia-values
 
-# A tenant's Azure side on your own Omnia install, described by
-# deploy/azure/site.yaml (see site.example.yaml). DRY_RUN=1 prints every write.
+# A tenant's cloud side on your own Omnia install, described by
+# deploy/site.yaml. DRY_RUN=1 prints every write.
 #
-#   make azure-tenant WS=<tenant>          identity, Foundry access, workspace chart
-#   make azure-tenant-remove WS=<tenant>   uninstall it; databases, content and identity stay
+#   make tenant WS=<tenant>          identity, model access, workspace chart
+#   make tenant-remove WS=<tenant>   uninstall it; databases, content and identity stay
 WS ?=
 
-azure-tenant:
-	@test -n "$(WS)" || { echo "usage: make azure-tenant WS=<tenant>" >&2; exit 1; }
-	@deploy/azure/tenant.sh $(WS)
+tenant:
+	@test -n "$(WS)" || { echo "usage: make tenant WS=<tenant>" >&2; exit 1; }
+	@$(call dispatch,tenant) $(WS)
 
-azure-tenant-remove:
-	@test -n "$(WS)" || { echo "usage: make azure-tenant-remove WS=<tenant>" >&2; exit 1; }
-	@deploy/azure/tenant.sh --remove $(WS)
+tenant-remove:
+	@test -n "$(WS)" || { echo "usage: make tenant-remove WS=<tenant>" >&2; exit 1; }
+	@$(call dispatch,tenant) --remove $(WS)
 
-# Federate the tenant's agents and workers to its identity; run it again after
-# adding agents. Prunes credentials of agents that are gone.
-azure-identity:
-	@test -n "$(WS)" || { echo "usage: make azure-identity WS=<tenant>" >&2; exit 1; }
-	@deploy/azure/identity.sh $(WS)
-
-# The Poppy demo's Azure side: DNS records for its hosts, the Key Vault key the
+# The Poppy demo's cloud side: DNS records for its hosts, the Key Vault key the
 # account tools seal tokens with, and Key Vault Crypto User on it for each
 # tenant whose profile uses it. Prints the vault URL for the profiles.
-azure-poppy:
-	@deploy/azure/poppy.sh
+poppy:
+	@$(call dispatch,poppy)
 
 # The storage account for institutional memory (created when missing: Entra ID
 # only, no public access) and Storage Blob Data Contributor on it for you, so
-# that azure-memory can write. Run once, before azure-memory. If you cannot
+# that `make memory` can write. Run once, before `make memory`. If you cannot
 # assign roles there, it prints the grants for someone who can.
-azure-storage:
-	@deploy/azure/storage.sh
+storage:
+	@$(call dispatch,storage)
 
-# Institutional memory's Azure side: a private Blob container per memory tenant,
+# Institutional memory's cloud side: a private Blob container per memory tenant,
 # its documents from memory-documents/<tenant>/ (only changed files upload; files
 # removed here are deleted there), and Storage Blob Data Reader on the container
-# for the tenant's identity. A no-op without a `memory` block in site.yaml. Run
+# for the tenant's identity. A no-op without an `azure.memory` block in site.yaml. Run
 # it before or after `make demos`; the CronJob it triggers comes from demos.
-azure-memory:
-	@deploy/azure/memory.sh
+memory:
+	@$(call dispatch,memory)
 
 # The Omnia Helm values the demo needs on your install (trusted issuers, default
-# exposure), from deploy/azure/site.yaml into out/omnia-values.yaml. Prints the
+# exposure), from deploy/site.yaml into out/omnia-values.yaml. Prints the
 # hosts your install's certificate must cover.
 omnia-values:
-	@deploy/azure/omnia-values.sh
+	@$(call neutral,omnia-values)
 
-# Per tenant: deploy/azure/demos.sh makes its Azure side, installs the chart with
-# the profile and site-values.sh's overlay, and federates its agents.
+# Per tenant: deploy/lib/demos.sh makes its cloud side (deploy/<cloud>/tenant.sh),
+# the trust its workloads need, and installs the chart with the profile,
+# site-values.sh's overlay and the cloud's tenant values.
 demos:
 	@set -euo pipefail; \
-	test "$(PROFILE)" = azure || { echo "only the azure profile is wired: PROFILE=$(PROFILE)" >&2; exit 1; }; \
+	$(call need_hooks); \
 	for t in $(TENANTS); do \
-	  CHART=$(CHART) PROFILE_DIR=$(PROFILE_DIR) IMAGE_ENV=$(IMAGE_ENV) deploy/azure/demos.sh "$$t"; \
+	  CHART=$(CHART) PROFILE_DIR=$(PROFILE_DIR) IMAGE_REGISTRY=$(IMAGE_REGISTRY) IMAGE_TAG=$(IMAGE_TAG) deploy/lib/demos.sh "$$t"; \
 	done; \
 	echo "==> Demo tenants installed: $(TENANTS)"
-
-images:
-	@IMAGE_ENV=$(IMAGE_ENV) deploy/azure/images.sh $(IMAGES)
 
 # The eval-gated canary on Larkmere Mutual's member assistant (agent pii-chat,
 # values piiChat.canary).
@@ -138,7 +160,7 @@ images:
 # average judge score (RolloutAnalysis card-support-gate), and a failed
 # gate rolls back on its own. The rollout names the namespace's waypoint
 # (mesh.waypoint, CANARY_WAYPOINT), so the controller labels the Service to use
-# it, as Omnia's rollout docs intend; `make azure-tenant` makes the
+# it, as Omnia's rollout docs intend; `make tenant` makes the
 # waypoint and labels the namespace the same way. (Omnia #3952, which emptied
 # the Service when this was set, is fixed in #3995.)
 # Not in the chart: a promotion rewrites
@@ -216,8 +238,9 @@ research-stop:
 # take. Deletes the take's project (hosted, id contract-triage-<8 chars>, so
 # not the contract-triage-dryrun or -seed fallbacks), everything Omnia made
 # for it (dev agent, deployed packs, all labelled with the project id), and the
-# deployed agent contract-triage, then prunes the agents' cloud trust. The
-# same as Delete Project and deleting the agent in the dashboard.
+# deployed agent contract-triage. The same as Delete Project and deleting the
+# agent in the dashboard. There is no cloud trust to prune: agents run on the
+# Workspace cloud identity, federated once per tenant, not per agent.
 BUILD_LOOP_NS    ?= halvern-partners
 BUILD_LOOP_AGENT ?= contract-triage
 
@@ -234,13 +257,12 @@ build-loop-reset:
 	  echo "==> deleting agent $(BUILD_LOOP_AGENT)"; \
 	  $(KUBECTL) -n $(BUILD_LOOP_NS) delete agentruntime $(BUILD_LOOP_AGENT) >/dev/null; \
 	fi; \
-	deploy/azure/identity.sh $(BUILD_LOOP_NS); \
 	echo "==> $(BUILD_LOOP_NS) ready for a take"
 
 # The Arena builder (chart and version from site.yaml builder.*), then the
-# tenant's agent federation.
+# trust it needs (the cloud's cloud_before_chart).
 builder:
-	@deploy/azure/builder.sh $(BUILDER_TENANT) $(BUILDER_PROVIDER)
+	@$(call neutral,builder) $(BUILDER_TENANT) $(BUILDER_PROVIDER)
 
 # The live smoke test (smoke/): each demo's runbook beats, driven through the
 # real dashboard Console in a browser and checked on what a person would see,
@@ -277,9 +299,15 @@ lint:
 	@helm lint $(CHART)
 	@set -euo pipefail; mkdir -p out; \
 	for t in $(TENANTS); do \
-	  deploy/azure/site-values.sh "$$t" > "$(LINT_VALUES)"; \
+	  $(call neutral,site-values) "$$t" > "$(LINT_VALUES)"; \
 	  helm template "$$t" $(CHART) -f $(PROFILE_DIR)/common.yaml -f "$(PROFILE_DIR)/$$t.yaml" -f "$(LINT_VALUES)" --set namespace="$$t" \
-	    --set-string "workspace.runtimeIdentity.serviceAccountAnnotations.azure\.workload\.identity/client-id=lint" \
-	    --set-string "workspace.runtimeIdentity.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=lint" >/dev/null; \
+	    --set-string "workspace.cloudIdentity.azure.tenantID=lint" \
+	    --set-string "workspace.cloudIdentity.azure.clientID=lint" \
+	    --set-string "workspace.privacyIdentity.serviceAccountAnnotations.azure\.workload\.identity/client-id=lint" \
+	    --set-string "workspace.privacyIdentity.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=lint" \
+	    --set-string "workspace.privacyIdentity.podLabels.azure\.workload\.identity/use=true" \
+	    --set-string "memory.serviceAccountAnnotations.azure\.workload\.identity/client-id=lint" \
+	    --set-string "memory.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=lint" \
+	    --set-string "memory.podLabels.azure\.workload\.identity/use=true" >/dev/null; \
 	  echo "$$t renders"; \
 	done

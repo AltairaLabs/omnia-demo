@@ -1,0 +1,3 @@
+cloud: aws
+kubeContext: ctx-a
+dashboardHost: dash.example.com

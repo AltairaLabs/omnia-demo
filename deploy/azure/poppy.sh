@@ -7,45 +7,47 @@
 #
 # It prints the vault URL to put in a profile's poppy.account.encryption.vaultURL.
 # Which tenants get the key is read from the profiles in this repo
-# (profiles/azure/<tenant>.yaml), never from the cluster. DRY_RUN=1 prints each
+# (profiles/<tenant>.yaml), never from the cluster. DRY_RUN=1 prints each
 # write instead of running it. PROFILES_DIR overrides the profiles directory
 # (the tests point it at fixtures).
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# shellcheck source=lib.sh
-source "$here/lib.sh"
-# shellcheck source=hosts.sh
-source "$here/hosts.sh"
+# shellcheck source=../lib/lib.sh
+source "$here/../lib/lib.sh"
+# shellcheck source=az.sh
+source "$here/az.sh"
+# shellcheck source=../lib/hosts.sh
+source "$here/../lib/hosts.sh"
 
-profiles="${PROFILES_DIR:-$here/../../profiles/azure}"
+profiles="${PROFILES_DIR:-$here/../../profiles}"
 
 # Everything is read, and every required value resolved, before the first
 # write. These run at the top level (not inside $(...) functions) so that a
 # failure stops the script: bash clears errexit inside a command substitution.
-dns_sub="$(site_req dns.subscription)"
-dns_rg="$(site_req dns.resourceGroup)"
+dns_sub="$(site_req azure.dns.subscription)"
+dns_rg="$(site_req azure.dns.resourceGroup)"
 zone="$(site_req dns.zone)"
-kv_name="$(site_req keyVault.name)"
-kv_rg="$(site_req keyVault.resourceGroup)"
-prefix="$(site_req identityNamePrefix)"
-id_rg="$(site_req identityResourceGroup)"
+kv_name="$(site_req azure.keyVault.name)"
+kv_rg="$(site_req azure.keyVault.resourceGroup)"
+prefix="$(site_req azure.identityNamePrefix)"
+id_rg="$(site_req azure.identityResourceGroup)"
 
 # DNS lives in its own subscription, which may not be the install's: its
 # calls use `az_in "$dns_sub"` rather than azm.
 
 # The gateway's address: given directly, or read from its public IP resource
-# (in dns.gatewayPublicIP.subscription, default the install's subscription).
-if site_has dns.gatewayIP; then
-  gateway_ip="$(site_get dns.gatewayIP)"
-elif site_has dns.gatewayPublicIP.name; then
-  pip_rg="$(site_req dns.gatewayPublicIP.resourceGroup)"
-  pip_name="$(site_req dns.gatewayPublicIP.name)"
-  pip_sub="$(site_get dns.gatewayPublicIP.subscription)"
+# (in azure.dns.gatewayPublicIP.subscription, default the install's subscription).
+if site_has azure.dns.gatewayIP; then
+  gateway_ip="$(site_get azure.dns.gatewayIP)"
+elif site_has azure.dns.gatewayPublicIP.name; then
+  pip_rg="$(site_req azure.dns.gatewayPublicIP.resourceGroup)"
+  pip_name="$(site_req azure.dns.gatewayPublicIP.name)"
+  pip_sub="$(site_get azure.dns.gatewayPublicIP.subscription)"
   gateway_ip="$(az_in "${pip_sub:-$AZ_SUB}" network public-ip show -g "$pip_rg" -n "$pip_name" --query ipAddress -o tsv)"
 else
-  site_req dns.gatewayIP
+  site_req azure.dns.gatewayIP
 fi
 if [ -z "$gateway_ip" ]; then
   echo "gateway public IP has no address yet" >&2

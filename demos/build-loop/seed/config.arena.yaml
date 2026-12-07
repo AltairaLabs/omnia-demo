@@ -8,7 +8,7 @@ spec:
       file: prompts/contract-triage.prompt.yaml
   providers:
     # Import > Provider... writes this file from the workspace's Provider.
-    - file: providers/halvern-partners-azure-foundry-gpt-4o.provider.yaml
+    - file: providers/halvern-partners-llm-main.provider.yaml
   scenarios:
     - file: scenarios/data-protection.scenario.yaml
   deploy:
@@ -16,7 +16,7 @@ spec:
     config:
       providers:
         - name: default
-          ref: azure-foundry-gpt-4o
+          ref: llm-main
   defaults:
     temperature: 0.2
     max_tokens: 800

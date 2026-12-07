@@ -25,28 +25,56 @@ workspace:
   # Passed through as spec.services, e.g. a managed group with session and
   # memory database Secrets and memory.providerRef (an embedding Provider).
   services: []
+  # Network isolation (spec.networkPolicy, Omnia #940). With isolate, the
+  # workspace's pods accept traffic only from their own namespace, Omnia's and
+  # allowFrom, and send it to DNS, their namespace, Omnia's, the internet
+  # (private ranges excluded) and allowTo. The chart adds two allowTo rules
+  # itself: Postgres (postgresCIDR, port 5432) and istiod (15012, the
+  # waypoint's config). A flow that breaks gets its own rule, naming it;
+  # never isolate: false or a wider range.
+  networkPolicy:
+    isolate: true
+    allowFrom: []
+    allowTo: []
+  # The Postgres server's subnet, which isolation must let the workspace's
+  # session-api, memory-api and privacy-api reach. Set by site-values.sh from
+  # site.yaml postgres.cidr; required while isolate is on.
+  postgresCIDR: ""
   storage: {}
   privacy: {}
   costControls: {}
-  # The workspace-wide runtime ServiceAccount (spec.runtime). With
-  # workload identity, annotate it with the identity's client and tenant ids
-  # and label the pods.
-  # The identity every agent runs with (spec.runtime). On Omnia >= beta.23 set
-  # serviceAccountAnnotations: they go on each agent's own <agent>-facade
-  # ServiceAccount, and the cloud side federates one credential per agent.
+  # Workspace cloud identities (Omnia #4052, #4460): the Workspace declares the
+  # identity `name` (azure: its tenant and client ids) and makes it the default,
+  # and the operator mints its token for every agent (those made at run time,
+  # such as Try it and Dreaming replays, too), the arena workers, the eval
+  # worker and memory-api. The cloud trusts one subject,
+  # system:serviceaccount:<ns>:omnia-identity-<name>; deploy/<cloud>/identity.sh
+  # federates it. None of those may also have native identity on the cloud
+  # (Omnia refuses the reference), so spec.runtime carries none, and nothing
+  # else in this chart gives them any. Only privacy-api (privacyIdentity) and the
+  # ingest CronJob (memory.serviceAccountAnnotations, memory.podLabels) keep
+  # native identity. `make demos` sets the ids from the omnia-workspace ConfigMap.
+  cloudIdentity:
+    enabled: true
+    name: models
+    azure:
+      tenantID: ""
+      clientID: ""
+  # The native workload identity privacy-api keeps to reach the account tools'
+  # Key Vault key (Omnia #4466): the annotations of the privacy-identity
+  # ServiceAccount the operator copies onto privacy-<workspace>, and its pod
+  # labels. Used only where poppy.account.encryption.kmsProvider is
+  # azure-keyvault. `make demos` sets them from the ConfigMap's nativeIdentity.
+  privacyIdentity:
+    serviceAccountAnnotations: {}
+    podLabels: {}
+  # With cloudIdentity off: the identity every agent runs with natively
+  # (spec.runtime). serviceAccountAnnotations go on each agent's own
+  # <agent>-facade ServiceAccount, and the cloud side federates one credential
+  # per agent. Ignored while cloudIdentity is on.
   runtimeIdentity:
     serviceAccountAnnotations: {}
     podLabels: {}
-  # Workspace cloud identities (Omnia #4052) instead of per-agent federation:
-  # the Workspace declares the identity runtimeIdentity names (its client and
-  # tenant ids) as `name`, every agent's default, and spec.runtime drops native
-  # identity. The cloud side federates system:serviceaccount:<ns>:omnia-identity-<name>
-  # once (`make azure-identity`). Covers agents made at run
-  # time, which per-agent federation cannot (Dreaming replays). Non-agent pods
-  # (eval worker, memory-api) keep native identity.
-  cloudIdentity:
-    enabled: false
-    name: foundry
   # Before beta.23: a template ServiceAccount every agent runs as (the chart can
   # create it). From beta.23 its annotations are only copied onto each agent's SA.
   runtimeServiceAccount:
@@ -56,8 +84,9 @@ workspace:
     podLabels: {}
 
 memory:
-  # Off until a Blob container is named: memory.blob below. On Azure,
-  # deploy/azure/site-values.sh turns it on from site.yaml's memory block.
+  # Off until a Blob container is named: memory.blob below.
+  # deploy/lib/site-values.sh sets it from the cloud (on Azure, site.yaml's
+  # azure.memory block).
   enabled: false
   # The workspace the documents are ingested into: its name or UID. Empty: the
   # chart's Workspace (workspace.name, else namespace). memory-api refuses any
@@ -69,12 +98,17 @@ memory:
   # runs.
   source: blob
   # The private Blob container the company's documents live in. The connector
-  # reads it keylessly, with the workload identity of the memory-ingest
-  # ServiceAccount (workspace.runtimeIdentity.serviceAccountAnnotations).
-  # `make azure-memory` creates and seeds it from memory-documents/<tenant>/.
+  # reads it keylessly, with the native workload identity of the memory-ingest
+  # ServiceAccount (serviceAccountAnnotations below) and its pod labels.
+  # `make memory` creates and seeds it from memory-documents/<tenant>/.
   blob:
     accountURL: ""
     container: ""
+  # The ingest CronJob's native workload identity: its ServiceAccount's
+  # annotations and its pods' labels. `make demos` sets them from the
+  # omnia-workspace ConfigMap's nativeIdentity.
+  serviceAccountAnnotations: {}
+  podLabels: {}
   # Cron schedule of the ingest CronJob. An upgrade never runs it.
   schedule: "0 * * * *"
   # Optional bearer token for protected memory-api installations. The Secret
@@ -207,16 +241,16 @@ mortgageUnderwriting:
 # ToolRegistry, ToolPolicy and privacy policy as pii-chat, so the call is held
 # to exactly the same controls as the chat. Needs piiChat (its tools, policy
 # and portal) and a Provider whose model streams audio (duplex), such as
-# the install's azure-foundry-gpt-realtime.
+# the install's voice-realtime.
 # ---------------------------------------------------------------------------
 cardLine:
   enabled: false
   # -- The realtime voice Provider. Required: a text model can't take the call.
-  providerRef: azure-foundry-gpt-realtime
+  providerRef: voice-realtime
   # -- The tts Provider that speaks the AI disclosure at the start of every
   # call, synthesised by the platform (the pack requires one). A realtime agent
   # has no other use for it.
-  disclosureProviderRef: azure-foundry-tts
+  disclosureProviderRef: voice-tts
 
 # ---------------------------------------------------------------------------
 # piiChat — Larkmere's member assistant (demos 6, 7 and 9)
@@ -452,9 +486,10 @@ piiChat:
       minScore: "0.8"
       count: 3
       interval: 3m
-    # The eval worker runs as this ServiceAccount, with the runtime identity's
-    # annotations, so the judge can reach a keyless Provider.
-    # `make azure-identity` federates it.
+    # The eval worker runs as this ServiceAccount. Its judge reaches the keyless
+    # Provider on the Workspace cloud identity (workspace.cloudIdentity), so the
+    # SA carries no cloud annotations and is federated nowhere; with
+    # cloudIdentity off it takes runtimeIdentity's annotations instead.
     evalWorkerServiceAccount: eval-worker
     # Scripted callers (services/card-callers, in the sites image). Scaled to 0
     # until `make canary` starts them.
@@ -482,6 +517,14 @@ piiChat:
 #
 # Requires Omnia Enterprise CRDs for the runtime and policy.
 # ---------------------------------------------------------------------------
+# The workspace's own Redis Secret (keys url, password), made by the
+# omnia-workspace chart (workspace-redis). The Workspace's service groups and
+# every agent's Redis context and the personal agent use it. Never the shared
+# demo-redis in Omnia's namespace: it holds no tenant's data, and Omnia's
+# namespace policy closes it to workspaces.
+redis:
+  secretName: workspace-redis
+
 claimsTriage:
   # -- A Provider in the namespace for this demo alone. Wins over
   # llm.providerRef; use it for a demo that needs its own tuning (output
@@ -514,9 +557,6 @@ claimsTriage:
     approverServiceAccounts: []
     # -- How long a held settlement waits before it expires unapproved.
     expiresAfter: 24h
-    # -- Redis for the held conversation, as a redis:// URL. The demo's shared
-    # Redis in the omnia namespace.
-    redisURL: redis://demo-redis.omnia.svc.cluster.local:6379
 
   # The claims system stub. Same image and same Go binary as the mortgage
   # stubs: it serves /claim, /claim-settle, /claim-refer and the policy's
@@ -608,7 +648,7 @@ incidentAgent:
 # One client matter per invocation, under the workspace's daily budget (workspace.costControls). It runs on a
 # mock Provider, at a fraction of a cent a run, against a cap of fractions of a
 # cent: spending real money to show that spending stops would be burning it.
-# Put it in a workspace of its own (profiles/azure/halvern-research.yaml): a
+# Put it in a workspace of its own (profiles/halvern-research.yaml): a
 # budget covers every agent in its workspace, and reaching it would block them
 # all.
 researchFunction:
@@ -939,7 +979,7 @@ dreaming:
     perRunUSD: "2.00"
     perWeekUSD: "10.00"
 
-# -- Every demo image at once, for dev builds (`make images`). `registry`
+# -- Every demo image at once, for dev builds (`make demos IMAGE_REGISTRY=... IMAGE_TAG=...`). `registry`
 # replaces the registry and organisation of each image's repository (its last
 # path segment is kept: ghcr.io/altairalabs/omnia-demo-sites becomes
 # <registry>/omnia-demo-sites), and `tag` overrides every image's tag. Empty:
@@ -965,7 +1005,7 @@ poppy:
   omniaNamespace: omnia
   # -- The Gateway the Poppy, assistant and account-tool routes attach to: its
   # name, namespace and, when set, the listener (sectionName). Set from
-  # site.yaml's gateway by deploy/azure/site-values.sh.
+  # site.yaml's gateway by deploy/lib/site-values.sh.
   gatewayName: omnia-external
   gatewayNamespace: omnia
   gatewaySectionName: ""
@@ -987,10 +1027,6 @@ poppy:
     # -- A Provider in the namespace for this agent alone. Wins over
     # llm.providerRef; one of the two is required.
     providerRef: ""
-    # -- Redis for the conversation context, as a redis:// URL. A poppy facade
-    # requires a Redis context store: PAP reads can reach any replica. The
-    # demo's shared Redis in the omnia namespace.
-    redisURL: redis://demo-redis.omnia.svc.cluster.local:6379
   # Company sign-in (PAP §3.2, §4): the Company's OAuth issuer, the scopes it
   # offers Personal Agents, and the Company Agent's account tools, which call
   # the Company's API as the signed-in customer with a token exchanged for that
@@ -1082,7 +1118,7 @@ poppy:
 #   - the assistant agent (AgentRuntime `assistant`, websocket facade), whose
 #     five tools are the service's /tools/* routes, reached in-cluster.
 # Before installing, create both Secrets, identitySecret and tokenKeySecret:
-# hack/personal-agent-keys.sh. With redisURL set the Deployment mounts both, so
+# hack/personal-agent-keys.sh. With redis on the Deployment mounts both, so
 # on an existing cluster that has only the identity Secret, run the script
 # again before upgrading (it creates whichever is missing).
 personalAgent:
@@ -1100,10 +1136,10 @@ personalAgent:
   # -- The domains Ellen has accounts at (--known-companies). Keep in step
   # with the assistant's prompt (demos/personal-agent/arena).
   knownCompanies: []
-  # -- Redis for User IDs, conversations and events (keys prefixed pa:).
-  # Empty keeps them in memory, lost on restart. The demo's shared Redis in
-  # the omnia namespace.
-  redisURL: redis://demo-redis.omnia.svc.cluster.local:6379
+  # -- Keep User IDs, conversations and events (keys prefixed pa:) in the
+  # workspace's Redis (redis.secretName). false keeps them in memory, lost on
+  # restart.
+  redis: true
   # -- The Secret holding es256.pem and ps384.pem (PKCS#8), made by
   # hack/personal-agent-keys.sh. Never made by the chart.
   identitySecret: personal-agent-identity

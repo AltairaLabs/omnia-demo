@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # The Omnia Helm values this demo needs on your install, written from site.yaml
 # to out/omnia-values.yaml (OUT overrides the path). Merge them into your
-# install's values. It makes no Azure or cluster calls.
+# install's values. The same on every cloud; it makes no cloud or cluster calls.
 #
-#   deploy/azure/omnia-values.sh
+#   deploy/lib/omnia-values.sh
 #
 # It prints the hosts your install's TLS certificate must cover.
 set -euo pipefail

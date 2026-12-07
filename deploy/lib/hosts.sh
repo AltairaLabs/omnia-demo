@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Host names shared by the deploy/azure scripts. Source it; do not run it.
+# Host names shared by the deploy scripts of every cloud. Source it; do not
+# run it.
 
 # poppy_dns_names: print the Poppy demo hosts, one per line, as names relative
 # to dns.zone (so "larkmere" is larkmere.<zone>). The Company hosts, their

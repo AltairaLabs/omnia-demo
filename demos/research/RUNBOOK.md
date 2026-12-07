@@ -1,7 +1,7 @@
 # Research on a budget (demo 10)
 
 > Commands name the cluster as `"$KUBE_CONTEXT"`. Set it to your cluster's kube
-> context first (`aks.kubeContext` in `deploy/azure/site.yaml`).
+> context first (`kubeContext` in `deploy/site.yaml`).
 
 Halvern Partners' knowledge team runs a research function once per client
 matter, asking what a regulatory change means for it. The workspace has a
@@ -18,7 +18,7 @@ else.
 The function runs on a mock Provider (`research-mock`), which answers with a
 fixed summary and reports a cost at PromptKit's built-in mock rate, $0.01 per
 1,000 tokens: about $0.0008 a run. The daily cap is half a cent
-(`profiles/azure/halvern-research.yaml`), so seven or so runs reach it.
+(`profiles/halvern-research.yaml`), so seven or so runs reach it.
 Spending real money to show that spending stops would be burning it.
 
 A Provider's `pricing` is not applied to the mock on 0.9.0-beta.23, which is

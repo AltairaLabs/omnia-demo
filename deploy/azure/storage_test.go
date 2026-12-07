@@ -3,6 +3,8 @@ package azure
 import (
 	"strings"
 	"testing"
+
+	"github.com/AltairaLabs/omnia-demo/deploy/scripttest"
 )
 
 const storageScript = `export SITE="$PWD/testdata/${SITEFILE}"; bash ./storage.sh
@@ -36,7 +38,7 @@ func azCallsOutsideGraph(log []string) []string {
 }
 
 func TestStorageWithoutAMemoryBlockIsANoOp(t *testing.T) {
-	log, out, err := runScript(t, storageScript, siteEnv("site-min.yaml"), nil)
+	log, out, err := scripttest.Run(t, storageScript, siteEnv("site-min.yaml"), nil)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -46,7 +48,7 @@ func TestStorageWithoutAMemoryBlockIsANoOp(t *testing.T) {
 }
 
 func TestStorageCreatesAMissingAccountLockedDown(t *testing.T) {
-	log, out, err := runScript(t, storageScript, map[string]string{
+	log, out, err := scripttest.Run(t, storageScript, map[string]string{
 		"SITEFILE": "site-full.yaml", "FAKE_FAIL": "az storage account show*",
 		"FAKE_FAIL_MSG": "(ResourceNotFound) The Resource 'stdocs' was not found.",
 	}, storageFixtures())
@@ -64,7 +66,7 @@ func TestStorageCreatesAMissingAccountLockedDown(t *testing.T) {
 }
 
 func TestStorageDefaultsToTheResourceGroupsLocation(t *testing.T) {
-	log, out, err := runScript(t, storageScript, map[string]string{
+	log, out, err := scripttest.Run(t, storageScript, map[string]string{
 		"SITEFILE": "site-full.yaml", "FAKE_FAIL": "az storage account show*",
 		"FAKE_FAIL_MSG": "(ResourceNotFound) not found",
 	}, storageFixtures())
@@ -78,18 +80,18 @@ func TestStorageDefaultsToTheResourceGroupsLocation(t *testing.T) {
 }
 
 func TestStorageStopsWhenTheAccountLookupIsRefused(t *testing.T) {
-	log, out, err := runScript(t, storageScript, map[string]string{
+	log, out, err := scripttest.Run(t, storageScript, map[string]string{
 		"SITEFILE": "site-full.yaml", "FAKE_FAIL": "az storage account show*",
 		"FAKE_FAIL_MSG": "(AuthorizationFailed) no rights",
 	}, storageFixtures())
-	if exitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") {
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") {
 		t.Fatalf("want exit 1 showing the error, got %v (%s)", err, out)
 	}
 	assertNoWrites(t, log)
 }
 
 func TestStorageLeavesAnExistingAccountAlone(t *testing.T) {
-	log, out, err := runScript(t, storageScript, siteEnv("site-full.yaml"), storageFixtures())
+	log, out, err := scripttest.Run(t, storageScript, siteEnv("site-full.yaml"), storageFixtures())
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -99,7 +101,7 @@ func TestStorageLeavesAnExistingAccountAlone(t *testing.T) {
 }
 
 func TestStorageGrantsTheSignedInUserBlobDataContributor(t *testing.T) {
-	log, out, err := runScript(t, storageScript, siteEnv("site-full.yaml"), storageFixtures())
+	log, out, err := scripttest.Run(t, storageScript, siteEnv("site-full.yaml"), storageFixtures())
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -119,7 +121,7 @@ func TestStorageGrantsTheSignedInUserBlobDataContributor(t *testing.T) {
 func TestStorageAHeldRoleIsNotGrantedAgain(t *testing.T) {
 	fx := storageFixtures()
 	fx["*role_assignment_list*"] = "/assignment/1"
-	log, out, err := runScript(t, storageScript, siteEnv("site-full.yaml"), fx)
+	log, out, err := scripttest.Run(t, storageScript, siteEnv("site-full.yaml"), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -130,7 +132,7 @@ func TestStorageAServicePrincipalIsGrantedAsOne(t *testing.T) {
 	fx := storageFixtures()
 	fx["*account_show*user.type*"] = "servicePrincipal"
 	fx["*account_show*user.name*"] = "app-id-1"
-	log, out, err := runScript(t, storageScript, siteEnv("site-full.yaml"), fx)
+	log, out, err := scripttest.Run(t, storageScript, siteEnv("site-full.yaml"), fx)
 	if err != nil {
 		t.Fatal(err, out)
 	}
@@ -143,11 +145,11 @@ func TestStorageAServicePrincipalIsGrantedAsOne(t *testing.T) {
 }
 
 func TestStoragePrintsTheGrantsWhenYouCannotAssignRoles(t *testing.T) {
-	log, out, err := runScript(t, storageScript, map[string]string{
+	log, out, err := scripttest.Run(t, storageScript, map[string]string{
 		"SITEFILE": "site-full.yaml", "FAKE_FAIL": "az role assignment create*",
 		"FAKE_FAIL_MSG": "(AuthorizationFailed) does not have authorization to perform action 'Microsoft.Authorization/roleAssignments/write'",
 	}, storageFixtures())
-	if exitCode(err) != 1 {
+	if scripttest.ExitCode(err) != 1 {
 		t.Fatalf("want exit 1, got %v (%s)", err, out)
 	}
 	for _, want := range []string{
@@ -164,7 +166,7 @@ func TestStoragePrintsTheGrantsWhenYouCannotAssignRoles(t *testing.T) {
 }
 
 func TestStorageDryRunWritesNothing(t *testing.T) {
-	log, out, err := runScript(t, storageScript, map[string]string{
+	log, out, err := scripttest.Run(t, storageScript, map[string]string{
 		"SITEFILE": "site-full.yaml", "DRY_RUN": "1", "FAKE_FAIL": "az storage account show*",
 		"FAKE_FAIL_MSG": "(ResourceNotFound) not found",
 	}, storageFixtures())
