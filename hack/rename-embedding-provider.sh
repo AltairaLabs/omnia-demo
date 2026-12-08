@@ -108,13 +108,24 @@ call() {
     if resp="$(call_once "$1" "$2")"; then
       return 0
     fi
-    if kill -0 "$pf" 2>/dev/null; then
+    if forward_alive; then
       echo "$1 /admin/brain/model-change$2 failed" >&2
       return 1
     fi
   done
   echo "$1 /admin/brain/model-change$2: the port-forward keeps dying" >&2
   return 1
+}
+# forward_alive: succeed when the port-forward is still running two seconds
+# after a failed call. A forward dying with memory-api's pod takes a moment to
+# exit and be reaped, and until then kill -0 still finds it: checked at once,
+# a lost forward reads as a failed call and is never re-established.
+forward_alive() {
+  local _i
+  for _i in $(seq 1 20); do
+    kill -0 "$pf" 2>/dev/null || return 1
+    sleep 0.1
+  done
 }
 call_once() {
   "${k[@]}" -n "$ns" create token "$deploy" --audience omnia-session-api --duration 15m |
