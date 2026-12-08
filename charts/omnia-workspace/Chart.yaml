@@ -1,0 +1,12 @@
+apiVersion: v2
+name: omnia-workspace
+description: >-
+  The cloud side of one Omnia workspace: its namespace, its own Postgres
+  databases, the DB Secrets (from a vault via External Secrets, or written by
+  a Job from a Secret already on the cluster), a keyless Provider per model
+  role, its
+  workspace-content volume and a ConfigMap describing it. One release per
+  workspace. Knows nothing about what runs in the workspace.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

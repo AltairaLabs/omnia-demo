@@ -25,7 +25,21 @@ spec:
     {{- toYaml .Values.workspace.roleBindings | nindent 4 }}
   {{- $rsa := .Values.workspace.runtimeServiceAccount }}
   {{- $rid := .Values.workspace.runtimeIdentity }}
-  {{- if or $rsa.name $rid.serviceAccountAnnotations $rid.podLabels }}
+  {{- $ci := .Values.workspace.cloudIdentity }}
+  {{- if $ci.enabled }}
+  {{- $az := $ci.azure | default dict }}
+  # Workspace cloud identities (Omnia #4052, #4460): the workspace's identity,
+  # federated once for omnia-identity-<name>, and the default of every agent
+  # (those made at run time, such as Try it and Dreaming replays, too), the
+  # arena workers, the eval worker and memory-api. None of them may also have
+  # native identity on the cloud, so spec.runtime carries none.
+  cloudIdentities:
+    - name: {{ $ci.name }}
+      azure:
+        tenantID: {{ required "workspace.cloudIdentity.azure.tenantID (the identity's tenant id; make demos sets it from the omnia-workspace ConfigMap)" $az.tenantID | quote }}
+        clientID: {{ required "workspace.cloudIdentity.azure.clientID (the identity's client id; make demos sets it from the omnia-workspace ConfigMap)" $az.clientID | quote }}
+  defaultCloudIdentity: {{ $ci.name }}
+  {{- else if or $rsa.name $rid.serviceAccountAnnotations $rid.podLabels }}
   # Workload identity for every agent in the workspace, including ones
   # deployed through the API with no pod overrides.
   # - Omnia >= 0.9.0-beta.23 runs each agent as its own <agent>-facade
@@ -49,15 +63,197 @@ spec:
   {{- end }}
   {{- with .Values.workspace.services }}
   services:
-    {{- toYaml . | nindent 4 }}
+    {{- /* With the Galaxy on, every memory service takes its MemoryPolicy
+           unless the values already name one. */}}
+    {{- $services := list }}
+    {{- range . }}
+    {{- $s := deepCopy . }}
+    {{- if and $.Values.galaxy.enabled $s.memory (not $s.memory.policyRef) }}
+    {{- $_ := set $s.memory "policyRef" (dict "name" (include "omnia-demo.galaxyPolicyName" $)) }}
+    {{- end }}
+    {{- /* The card-support canary needs the eval worker, which a pack with no
+           evals of its own (card support 1.0.0) does not bring up. It runs as
+           the canary's ServiceAccount; its judge takes the Workspace cloud
+           identity, so it gets no native identity label (with cloudIdentity
+           off, the runtime identity's). */}}
+    {{- if and $.Values.piiChat.enabled $.Values.piiChat.canary.enabled (eq $s.name $.Values.workspace.serviceGroup) (not $s.evalWorker) }}
+    {{- $po := dict "serviceAccountName" $.Values.piiChat.canary.evalWorkerServiceAccount }}
+    {{- if not $.Values.workspace.cloudIdentity.enabled }}
+    {{- $_ := set $po "labels" ($.Values.workspace.runtimeIdentity.podLabels | default dict) }}
+    {{- end }}
+    {{- $_ := set $s "evalWorker" (dict "enabled" true "podOverrides" $po) }}
+    {{- end }}
+    {{- /* Dreaming on the demo's service group (values: dreaming). */}}
+    {{- $d := $.Values.dreaming }}
+    {{- if and $d.enabled (eq $s.name $.Values.workspace.serviceGroup) (not $s.dreaming) }}
+    {{- $sel := dict "mode" $d.selection.mode "maxSessions" $d.selection.maxSessions "lookback" $d.selection.lookback "minTurns" $d.selection.minTurns }}
+    {{- with $d.selection.agents }}{{ $_ := set $sel "agents" . }}{{ end }}
+    {{- $dr := dict "enabled" true "schedule" $d.schedule "selection" $sel "providerRef" (dict "name" (required "dreaming.providerRef or llm.providerRef" (default $.Values.llm.providerRef $d.providerRef))) }}
+    {{- with $d.envelope.name }}{{ $_ := set $dr "envelopeRef" (dict "name" .) }}{{ end }}
+    {{- $_ := set $s "dreaming" $dr }}
+    {{- end }}
+    {{- /* Claims triage holds an over-limit settlement for a claims handler
+           (values: claimsTriage.referral): the group needs its referral-api. */}}
+    {{- if and $.Values.claimsTriage.enabled $.Values.claimsTriage.referral.enabled (eq $s.name $.Values.workspace.serviceGroup) (not $s.referral) }}
+    {{- $_ := set $s "referral" (dict) }}
+    {{- end }}
+    {{- /* Every group uses the workspace's own Redis (values: redis), never
+           the operator default, the shared demo-redis. */}}
+    {{- if not $s.redis }}
+    {{- $_ := set $s "redis" (dict "existingSecret" (dict "name" (include "omnia-demo.redisSecret" $) "key" "url")) }}
+    {{- end }}
+    {{- $services = append $services $s }}
+    {{- end }}
+    {{- toYaml $services | nindent 4 }}
+  {{- end }}
+  {{- $np := .Values.workspace.networkPolicy | default dict }}
+  {{- if $np.isolate }}
+  {{- $cidr := required "workspace.postgresCIDR is required with workspace.networkPolicy.isolate (site.yaml postgres.cidr): without it the workspace can't reach its databases" .Values.workspace.postgresCIDR }}
+  # Isolation (Omnia #940); values: workspace.networkPolicy.
+  networkPolicy:
+    isolate: true
+    {{- with $np.allowFrom }}
+    allowFrom:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    allowTo:
+      # session-api, memory-api and privacy-api to the Postgres server, in its
+      # own subnet: isolation's internet rule excludes private ranges.
+      - peers:
+          - ipBlock:
+              cidr: {{ $cidr }}
+        ports:
+          - port: 5432
+            protocol: TCP
+      # The workspace's ambient waypoint fetching its config (xDS) from istiod.
+      - peers:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: istio-system
+        ports:
+          - port: 15012
+            protocol: TCP
+      {{- with $np.allowTo }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
   {{- end }}
   {{- with .Values.workspace.storage }}
   storage:
     {{- toYaml . | nindent 4 }}
   {{- end }}
+  {{- $kmsID := include "omnia-demo.privacyKMSIdentity" . }}
   {{- with .Values.workspace.privacy }}
   privacy:
     {{- toYaml . | nindent 4 }}
+    {{- if $kmsID }}
+    # Keyless Key Vault for privacy-api (Omnia #4466): it seals the account
+    # tools' exchanged tokens. It keeps native workload identity: its pod runs
+    # as privacy-<workspace>, with workspace.privacyIdentity's annotations
+    # copied from privacy-identity, and the cloud trusts that subject
+    # (deploy/<cloud>/identity.sh).
+    podOverrides:
+      serviceAccountName: privacy-identity
+      {{- with $.Values.workspace.privacyIdentity.podLabels }}
+      labels:
+        {{- range $k, $v := . }}
+        {{ $k }}: {{ $v | toString | quote }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+  {{- end }}
+  {{- $md := .Values.piiChat.portal.myData }}
+  {{- if and .Values.piiChat.enabled .Values.piiChat.portal.enabled $md.enabled }}
+  # The end-user plane (management-api /api/v1/me/workspaces/<name>): members
+  # reach their own consent, memories and erasure with a token from the member
+  # portal, the demo's stand-in identity provider (docs/stand-ins.md). The
+  # audience is the plane's own, never an agent's.
+  endUserAuth:
+    oidc:
+      issuer: {{ include "omnia-demo.issuerURL" (dict "service" "larkmere-portal" "root" .) | quote }}
+      audience: {{ required "piiChat.portal.myData.audience" $md.audience | quote }}
+  {{- end }}
+  {{- if .Values.poppy.enabled }}
+  # A Poppy Company (Personal Agent Protocol). Omnia builds the Company's
+  # poppy.json from it and the agents that join it; poppy-routes.yaml serves it.
+  poppy:
+    companies:
+      - name: default
+        organization:
+          name: {{ default $name .Values.workspace.displayName | quote }}
+          domain: {{ required "poppy.domain" .Values.poppy.domain | quote }}
+        personalAgents:
+          allow:
+            {{- toYaml (required "poppy.allow" .Values.poppy.allow) | nindent 12 }}
+        {{- $auth := .Values.poppy.auth }}
+        {{- if $auth.enabled }}
+        {{- /* Omnia requires scopes and scopeHints to have the same keys. */}}
+        {{- if ne (keys ($auth.scopes | default dict) | sortAlpha | join ",") (keys ($auth.scopeHints | default dict) | sortAlpha | join ",") }}
+        {{- fail "poppy.auth.scopes and poppy.auth.scopeHints must have the same keys" }}
+        {{- end }}
+        # Company sign-in (PAP §3.2): the issuer a Personal Agent signs Ellen in
+        # at, the scopes it may ask for, and how the facades read the access
+        # tokens it issues. The account tools (poppy-account-tools.yaml) need
+        # it.
+        auth:
+          {{- if $auth.gateway.enabled }}
+          {{- $gw := $auth.gateway }}
+          {{- $acct := .Values.poppy.account }}
+          # Omnia's Poppy issuer gateway (Omnia dd2e94540) is the Company's
+          # issuer: management-api serves it on the host of `issuer`
+          # (poppy-routes.yaml routes that host), signs the Personal Agents'
+          # tokens, and sends the customer to sign in at the upstream OIDC
+          # provider. The operator checks it like any issuer and reports
+          # PoppyIssuerGateway and PoppyIssuer.
+          issuer: {{ include "omnia-demo.gatewayIssuer" . | quote }}
+          gateway:
+            upstream:
+              issuer: {{ required "poppy.auth.gateway.upstream.issuer" $gw.upstream.issuer | quote }}
+              clientID: {{ required "poppy.auth.gateway.upstream.clientID" $gw.upstream.clientID | quote }}
+              # Key clientSecret: the upstream application's client secret.
+              clientSecretRef:
+                name: {{ required "poppy.auth.gateway.upstream.clientSecretRef" $gw.upstream.clientSecretRef }}
+              {{- with $gw.upstream.scopes }}
+              {{- if not (has "openid" .) }}
+              {{- fail "poppy.auth.gateway.upstream.scopes must include openid" }}
+              {{- end }}
+              scopes:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+            {{- with $gw.accessTokenLifetimeMinutes }}
+            accessTokenLifetimeMinutes: {{ . }}
+            {{- end }}
+            {{- with $gw.refreshTokenLifetimeDays }}
+            refreshTokenLifetimeDays: {{ . }}
+            {{- end }}
+            {{- if $acct.clientID }}
+            # The account tools' exchange client (poppy-account-tools.yaml):
+            # privacy-api exchanges a Personal Agent's token at the gateway for
+            # one whose aud is the Company's account API. Enterprise.
+            exchangeClients:
+              - clientID: {{ $acct.clientID | quote }}
+                clientSecretRef:
+                  name: {{ required "poppy.account.clientSecretRef" $acct.clientSecretRef }}
+                audiences:
+                  - {{ required "poppy.account.audience" $acct.audience | quote }}
+            {{- end }}
+          {{- else }}
+          issuer: {{ required "poppy.auth.issuer (or poppy.auth.gateway.enabled)" $auth.issuer | quote }}
+          {{- end }}
+          scopes:
+            {{- toYaml (required "poppy.auth.scopes" $auth.scopes) | nindent 12 }}
+          scopeHints:
+            {{- toYaml (required "poppy.auth.scopeHints" $auth.scopeHints) | nindent 12 }}
+          accessTokens:
+            {{- /* Omitted when empty, so Omnia's default applies:
+                 https://<organization.domain>. An empty list would be refused
+                 (1-8 entries). */}}
+            {{- with $auth.accessTokens.audiences }}
+            audiences:
+              {{- toYaml . | nindent 14 }}
+            {{- end }}
+            clientIDClaim: {{ $auth.accessTokens.clientIDClaim }}
+            scopeClaim: {{ $auth.accessTokens.scopeClaim }}
+        {{- end }}
   {{- end }}
   {{- with .Values.workspace.costControls }}
   costControls:
@@ -75,4 +271,28 @@ metadata:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 {{- end }}
+{{- end }}
+{{- if (include "omnia-demo.privacyKMSIdentity" .) }}
+---
+# The identity privacy-api takes for Key Vault (workspace.privacy.podOverrides
+# above): only its annotations are used, copied onto privacy-<workspace>.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: privacy-identity
+  namespace: {{ .Values.namespace }}
+  annotations:
+    {{- toYaml .Values.workspace.privacyIdentity.serviceAccountAnnotations | nindent 4 }}
+automountServiceAccountToken: false
+---
+# Where the Connection's Key Vault key lives. Workload identity supplies the
+# credential, so this holds the vault's address only, no secret.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Values.poppy.account.encryption.secretRef.name }}
+  namespace: {{ .Values.namespace }}
+type: Opaque
+stringData:
+  vault-url: {{ .Values.poppy.account.encryption.vaultURL | quote }}
 {{- end }}

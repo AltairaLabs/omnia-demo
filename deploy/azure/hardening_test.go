@@ -1,0 +1,192 @@
+package azure
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/AltairaLabs/omnia-demo/deploy/scripttest"
+)
+
+// siteWith runs script after writing site-full.yaml with a yq edit applied to
+// $SITE (an expression such as `del(.gateway.sectionName)`).
+func siteWithScript(edit, script string) string {
+	return `d="$(mktemp -d)"; yq e '` + edit + `' "$PWD/testdata/site-full.yaml" > "$d/site.yaml"
+export SITE="$d/site.yaml"; ` + script
+}
+
+// --- External Secrets: the databases Job's admin Secret --------------------
+
+func TestTenantPassesDBAdminSecretInExternalSecretMode(t *testing.T) {
+	edit := `.postgres.adminPassword = {"externalSecret": {"clusterSecretStore": "store-x", "key": "k", "dbAdminSecret": "my-db-admin"}}`
+	r := scripttest.RunFull(t, siteWithScript(edit, `bash ./tenant.sh --values larkmere-mutual cid-1 tenant-1`), nil, nil)
+	if r.Err != nil {
+		t.Fatal(r.Err, r.Out)
+	}
+	if !strings.Contains(r.Out, "dbBootstrap:\n  adminSecret: my-db-admin") {
+		t.Errorf("dbBootstrap.adminSecret missing:\n%s", r.Out)
+	}
+}
+
+// Unset, the chart's own default (omnia-db-admin) stays: nothing is written.
+func TestTenantLeavesDBAdminSecretToTheChartByDefault(t *testing.T) {
+	edit := `.postgres.adminPassword = {"externalSecret": {"clusterSecretStore": "store-x", "key": "k"}}`
+	r := scripttest.RunFull(t, siteWithScript(edit, `bash ./tenant.sh --values larkmere-mutual cid-1 tenant-1`), nil, nil)
+	if r.Err != nil {
+		t.Fatal(r.Err, r.Out)
+	}
+	if strings.Contains(r.Out, "dbBootstrap") {
+		t.Errorf("dbBootstrap written without a site value:\n%s", r.Out)
+	}
+}
+
+// --- friendly messages for a missing identity ------------------------------
+
+func TestIdentityNotFoundSaysToRunAzureTenant(t *testing.T) {
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{
+		"FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": identityNotFound,
+	}), identityFixtures("", ""))
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "not found") || !strings.Contains(out, "make tenant WS=larkmere-mutual") {
+		t.Fatalf("want exit 1 with the friendly message, got %v %q", err, out)
+	}
+	assertNoWrites(t, log)
+}
+
+func TestIdentityOtherLookupFailureIsShownAsIs(t *testing.T) {
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{
+		"FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": "(AuthorizationFailed) no rights",
+	}), identityFixtures("", ""))
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") || strings.Contains(out, "make tenant") {
+		t.Fatalf("want exit 1 showing the error and no advice to run tenant, got %v %q", err, out)
+	}
+	assertNoWrites(t, log)
+}
+
+func TestPoppyIdentityNotFoundSaysToRunAzureTenant(t *testing.T) {
+	log, out, err := scripttest.Run(t, poppyScript, map[string]string{
+		"SITEFILE": "site-full.yaml", "FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": identityNotFound,
+	}, poppyFixtures())
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "make tenant WS=granted-a") {
+		t.Fatalf("want exit 1 with the friendly message, got %v %q", err, out)
+	}
+	assertNoWrites(t, log)
+}
+
+func TestPoppyIdentityOtherFailureIsShownAsIs(t *testing.T) {
+	log, out, err := scripttest.Run(t, poppyScript, map[string]string{
+		"SITEFILE": "site-full.yaml", "FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": "(AuthorizationFailed) no rights",
+	}, poppyFixtures())
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") || strings.Contains(out, "make tenant") {
+		t.Fatalf("got %v %q", err, out)
+	}
+	assertNoWrites(t, log)
+}
+
+func TestMemoryIdentityNotFoundSaysToRunAzureTenant(t *testing.T) {
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), map[string]string{
+		"FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": identityNotFound,
+	}), memFixtures())
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "make tenant WS=mem-a") {
+		t.Fatalf("want exit 1 with the friendly message, got %v %q", err, out)
+	}
+	assertNoWrites(t, log)
+}
+
+func TestMemoryIdentityOtherFailureIsShownAsIs(t *testing.T) {
+	log, out, err := scripttest.Run(t, memScript, memEnv(memDocs(t), map[string]string{
+		"FAKE_FAIL": "az identity show*", "FAKE_FAIL_MSG": "(AuthorizationFailed) no rights",
+	}), memFixtures())
+	if scripttest.ExitCode(err) != 1 || !strings.Contains(out, "AuthorizationFailed") || strings.Contains(out, "make tenant") {
+		t.Fatalf("got %v %q", err, out)
+	}
+	assertNoWrites(t, log)
+}
+
+// --- identity: credentials of a recreated cluster --------------------------
+
+func TestIdentityRecreatesACredentialWithAStaleIssuer(t *testing.T) {
+	fx := identityFixtures(creds(larkmereWanted...), noNativeSA)
+	fx[staleQuery] = "cred-omnia-identity-models\t" + identityPrefix + "omnia-identity-models"
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil), fx)
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	assertContexts(t, log, testCtx, testSub)
+	if n := count(log, "federated-credential delete"); n != 1 || count(log, "federated-credential delete", "--name cred-omnia-identity-models", "--identity-name mi-demo-larkmere-mutual") != 1 {
+		t.Fatalf("want exactly the stale credential deleted: %v", log)
+	}
+	if count(log, "federated-credential create", "--subject "+identityPrefix+"omnia-identity-models ", "--issuer https://oidc.example.com/") != 1 {
+		t.Errorf("the stale credential must be recreated on the current issuer: %v", log)
+	}
+	if count(log, "federated-credential create", "--subject "+identityPrefix+"privacy-larkmere-mutual ") != 0 {
+		t.Errorf("a current credential was recreated: %v", log)
+	}
+	del, create := -1, -1
+	for i, l := range log {
+		if strings.Contains(l, "federated-credential delete") {
+			del = i
+		}
+		if strings.Contains(l, "federated-credential create") && strings.Contains(l, "omnia-identity-models") {
+			create = i
+		}
+	}
+	if del < 0 || create < 0 || del > create {
+		t.Errorf("delete (%d) must precede the recreate (%d): %v", del, create, log)
+	}
+}
+
+// A stale legacy credential is deleted once, and not recreated.
+func TestIdentityStaleLegacyCredentialDeletedOnce(t *testing.T) {
+	fx := identityFixtures(creds(append([]string{"a-facade"}, larkmereWanted...)...), noNativeSA)
+	fx[staleQuery] = "cred-a-facade\t" + identityPrefix + "a-facade"
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil), fx)
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	if count(log, "federated-credential delete", "--name cred-a-facade ") != 1 || count(log, "federated-credential delete") != 1 {
+		t.Errorf("want cred-a-facade deleted exactly once: %v", log)
+	}
+	if count(log, "federated-credential create") != 0 {
+		t.Errorf("nothing to create: %v", log)
+	}
+}
+
+// Credentials of other namespaces are never this script's to remove.
+func TestIdentityLeavesForeignStaleIssuerCredentialsAlone(t *testing.T) {
+	fx := identityFixtures(creds(larkmereWanted...), noNativeSA)
+	fx[staleQuery] = "cred-other\tsystem:serviceaccount:other-ns:x-facade"
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(nil), fx)
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	if count(log, "federated-credential delete") != 0 {
+		t.Errorf("deleted a credential of another namespace: %v", log)
+	}
+}
+
+func TestIdentityStaleIssuerDryRun(t *testing.T) {
+	fx := identityFixtures(creds(larkmereWanted...), noNativeSA)
+	fx[staleQuery] = "cred-omnia-identity-models\t" + identityPrefix + "omnia-identity-models"
+	log, out, err := scripttest.Run(t, identityScript, identityEnv(map[string]string{"DRY_RUN": "1"}), fx)
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	assertNoWrites(t, log)
+	if !strings.Contains(out, "DRY_RUN: az identity federated-credential delete") || !strings.Contains(out, "--subject "+identityPrefix+"omnia-identity-models") {
+		t.Errorf("dry run must show the delete and the recreate:\n%s", out)
+	}
+}
+
+// --- poppy: the gateway's public IP may sit in another subscription --------
+
+func TestPoppyGatewayPublicIPSubscription(t *testing.T) {
+	const pipSub = "22222222-2222-2222-2222-222222222222"
+	log, out, err := scripttest.Run(t, `d="$(mktemp -d)"; yq e '.azure.dns.gatewayPublicIP.subscription = "`+pipSub+`"' "$PWD/testdata/site-poppy-pip.yaml" > "$d/site.yaml"
+export SITE="$d/site.yaml"; export PROFILES_DIR="$PWD/testdata/profiles"; bash ./poppy.sh`, nil, poppyFixtures())
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	assertContexts(t, log, testCtx, testSub, poppyDNSSub, pipSub)
+	if count(log, "network public-ip show", "--subscription "+pipSub, "-g rg-net", "-n pip-gw") != 1 {
+		t.Errorf("the public IP must be read in its own subscription: %v", log)
+	}
+}

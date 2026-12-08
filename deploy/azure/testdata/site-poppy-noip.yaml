@@ -1,0 +1,14 @@
+cloud: azure
+kubeContext: kind-demo
+azure:
+  subscription: 00000000-0000-0000-0000-000000000000
+  identityResourceGroup: rg-identities
+  identityNamePrefix: mi-demo
+  dns:
+    subscription: 11111111-1111-1111-1111-111111111111
+    resourceGroup: rg-dns
+  keyVault:
+    name: kv-demo
+    resourceGroup: rg-kv
+dns:
+  zone: demo.example.com

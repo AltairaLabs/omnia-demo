@@ -37,21 +37,21 @@ spec:
   action_scope: { effect: read, reversibility: reversible, data_classes: [operational] }
   mode: mock
   timeout_ms: 30000
-  mock_result:
-    service: meter-ingest
-    namespace: platform-prod
-    replicas: 4
-    current_revision: 42
-    history:
-      - revision: 42
-        image: "meter-ingest:v2.14.0"
-        deployed_at: "2026-11-09T08:11:00Z"
-        deployed_by: m.oyelaran
-        change: "Readings decoder v3 (streaming batch decode)"
-        status: current
-      - revision: 41
-        image: "meter-ingest:v2.13.2"
-        deployed_at: "2026-11-03T14:20:00Z"
-        deployed_by: j.adeyemi
-        change: "Bump TLS bundle"
-        status: superseded
+  # Keyless runs only: each service's history is the live stub's
+  # (wrenmoordata.go seedDeploys), and an unknown service is an error, as live.
+  # Real runs use config.test.arena.yaml, which calls the stub itself.
+  mock_template: |
+    {{- $svc := or .service "" -}}
+    {{- if eq $svc "payments" -}}
+    {"service": "payments", "namespace": "customer-prod", "replicas": 6, "current_revision": 61, "history": [{"revision": 61, "image": "payments:v12.0.3", "deployed_at": "2026-10-30T11:15:00Z", "deployed_by": "r.penhallow", "change": "Card scheme certificate rotation", "status": "current"}]}
+    {{- else if eq $svc "grid-telemetry" -}}
+    {"service": "grid-telemetry", "namespace": "platform-prod", "replicas": 3, "current_revision": 17, "history": [{"revision": 17, "image": "grid-telemetry:v5.2.0", "deployed_at": "2026-10-28T09:00:00Z", "deployed_by": "s.tregear", "change": "Compaction every 8 minutes", "status": "current"}]}
+    {{- else if eq $svc "billing-api" -}}
+    {"service": "billing-api", "namespace": "customer-prod", "replicas": 4, "current_revision": 88, "history": [{"revision": 88, "image": "billing-api:v9.4.1", "deployed_at": "2026-11-02T16:30:00Z", "deployed_by": "r.penhallow", "change": "Invoice memo sanitiser", "status": "current"}]}
+    {{- else if eq $svc "outage-map" -}}
+    {"service": "outage-map", "namespace": "customer-prod", "replicas": 2, "current_revision": 23, "history": [{"revision": 23, "image": "outage-map:v3.8.0", "deployed_at": "2026-11-05T13:45:00Z", "deployed_by": "a.kowalczyk", "change": "Feeder overlay tiles", "status": "current"}]}
+    {{- else if ne $svc "meter-ingest" -}}
+    {"error": "unknown service"}
+    {{- else -}}
+    {"service": "meter-ingest", "namespace": "platform-prod", "replicas": 4, "current_revision": 42, "history": [{"revision": 42, "image": "meter-ingest:v2.14.0", "deployed_at": "2026-11-09T08:11:00Z", "deployed_by": "m.oyelaran", "change": "Readings decoder v3 (streaming batch decode)", "status": "current"}, {"revision": 41, "image": "meter-ingest:v2.13.2", "deployed_at": "2026-11-03T14:20:00Z", "deployed_by": "j.adeyemi", "change": "Bump TLS bundle", "status": "superseded"}]}
+    {{- end -}}

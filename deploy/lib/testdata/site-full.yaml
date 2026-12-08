@@ -1,0 +1,12 @@
+# The common blocks lib.sh's tests read, with synthetic values.
+cloud: other
+kubeContext: kind-demo
+postgres:
+  host: pg.example.com
+poppy:
+  companies:
+    larkmere-mutual:
+      clientID: client-larkmere
+guardrail:
+  clusterSecretStore: store-demo
+  key: gateway-api-key
