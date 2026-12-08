@@ -48,7 +48,7 @@ else
   demos=(mortgage-underwriting pii-chat card-line claims-triage sharepoint-adapter
     incident-agent data-analyst field-service wren research
     larkmere-claims-desk larkmere-claims-desk-signin
-    wrenmoor-outages wrenmoor-outages-signin assistant)
+    wrenmoor-outages wrenmoor-outages-signin assistant grid-site-agent)
 fi
 
 # A pack's Arena project is demos/<demo>/arena, except for the Poppy Company

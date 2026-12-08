@@ -11,7 +11,9 @@ documents its prerequisites and can be enabled or disabled through values.
 - [`demos/`](demos/) — PromptArena sources (kits, pack patches, canary evals)
   and runbooks for the demo cast's agents: Larkmere Mutual (mortgage
   underwriting, claims triage, card support) and Wrenmoor Energy (on-call
-  incident agent, grid data analyst, field-service copilot).
+  incident agent, grid data analyst, field-service copilot, and an on-site
+  grid-operations agent that dials home to Omnia from a network that accepts
+  no inbound connections).
 - [`services/`](services/) — the synthetic back-end services and stand-ins
   those agents call: the demo sites, the demo identity provider, the claims,
   account and case stubs, the Personal Agent, the SharePoint adapter and the
