@@ -39,8 +39,8 @@ export SITE="$d/site.yaml"; bash ../lib/site-values.sh larkmere-mutual`, nil, ni
 }
 
 // wantTenantValues is cloud_tenant_values for demosFixtures' ConfigMap: the
-// cloud identity's ids, and the native identity of the two pods that keep it
-// (privacy-api for the Key Vault key, the ingest CronJob for Blob).
+// cloud identity's ids, and the native identity of the one pod that keeps it
+// (privacy-api, for the Key Vault key).
 const wantTenantValues = `workspace:
   cloudIdentity:
     azure:
@@ -52,12 +52,6 @@ const wantTenantValues = `workspace:
       azure.workload.identity/tenant-id: "tenant-1"
     podLabels:
       azure.workload.identity/use: "true"
-memory:
-  serviceAccountAnnotations:
-    azure.workload.identity/client-id: "cid-1"
-    azure.workload.identity/tenant-id: "tenant-1"
-  podLabels:
-    azure.workload.identity/use: "true"
 `
 
 func TestTenantValuesFromConfigMap(t *testing.T) {

@@ -2,11 +2,13 @@
 
 This chart is an add-on for an existing Omnia installation. With
 `memory.enabled` it deploys a CronJob (`memory-ingest`, hourly) that runs the
-public example ingestion service against a private Azure Blob container holding
-the company's documents. It does not install or copy Omnia's private templates.
-`memory.enabled` defaults to `false`: set `memory.blob.accountURL` and
-`memory.blob.container` and turn it on (`deploy/lib/site-values.sh` does that
-from the cloud's answer; on Azure, the `azure.memory` block of `site.yaml`).
+public example ingestion service against the company's intranet, an in-cluster
+site (`intranet`, the demo-sites image with `--intranet`, its pages on the PVC
+`intranet-pages`) that the CronJob crawls. The intranet stands in for the
+company's document system; see `templates/intranet.yaml` and
+`docs/stand-ins.md`. It does not install or copy Omnia's private templates.
+`memory.enabled` defaults to `false`: turn it on and set
+`memory.intranet.site` to the tenant's company (the profiles do).
 
 Install Omnia separately, with Enterprise institutional ingestion enabled, then
 install this chart:
@@ -104,10 +106,9 @@ Wrenmoor Energy, the wind and solar supplier, has four agents and a website:
   as `a2a__grid_analyst__site_output` (a function-mode agent cannot serve A2A
   itself).
 - `fieldService` — the field-service copilot (chat), answering from the field
-  manuals in `memory-documents/wrenmoor-energy/`. They reach it as
-  institutional memory: `make memory` seeds them into the tenant's Blob
-  container and the `memory-ingest` CronJob (enabled with `memory.enabled`)
-  reads them from there.
+  manuals published on Wrenmoor's intranet. They reach it as institutional
+  memory: the `memory-ingest` CronJob (enabled with `memory.enabled`) crawls
+  the intranet.
 
 - `gridSite` — the on-site grid-operations assistant at the Wrenmoor Edge
   wind farm. It runs inside the site's operational network
@@ -132,9 +133,8 @@ dataAnalyst: { enabled: true }
 fieldService: { enabled: true }
 memory:
   enabled: true
-  blob:
-    accountURL: https://<account>.blob.core.windows.net
-    container: wrenmoor-energy-documents
+  intranet:
+    site: wrenmoor-energy
 ```
 
 Runbooks: [mortgage underwriting](../../demos/mortgage-underwriting/RUNBOOK.md),

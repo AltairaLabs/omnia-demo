@@ -8,13 +8,10 @@
 #   cloud_tenant_values <tenant>  YAML for the demo chart: the tenant's cloud
 #                                 identity (workspace.cloudIdentity.<cloud>.*)
 #                                 and the native identity of the pods that keep
-#                                 it (workspace.privacyIdentity.*, memory.*).
+#                                 it (workspace.privacyIdentity.*).
 #                                 Runs after the tenant step, which made it.
 #   cloud_kms_values <tenant>     YAML for a Poppy Company: where the account
 #                                 tools' key is (poppy.account.encryption.*).
-#   cloud_memory_values <tenant>  YAML for a tenant whose profile turns memory
-#                                 on: where its documents are (memory.*), or
-#                                 memory.enabled: false when the site has none.
 #   cloud_before_chart <tenant>   make the trust the chart's workloads need,
 #                                 before the chart (demos.sh, builder.sh).
 #   cloud_after_chart <tenant>    remove the trust the chart left unused, once
@@ -31,8 +28,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/az.sh"
 # cloud_tenant_values: the workspace's identity, from the omnia-workspace
 # ConfigMap tenant.sh wrote (YAML strings): cloudIdentity, the Workspace cloud
 # identity `models` every agent and platform workload runs on; nativeIdentity,
-# the annotations and labels of the two pods that keep native workload
-# identity (privacy-api for the Key Vault key, the ingest CronJob for Blob).
+# the annotations and labels of the one pod that keeps native workload
+# identity (privacy-api, for the Key Vault key).
 # In a dry run nothing was written, so placeholders stand in.
 cloud_tenant_values() {
   local tenant="$1" cloud native
@@ -61,8 +58,6 @@ cloud_tenant_values() {
     .workspace.cloudIdentity.azure.clientID = ($c.azure.clientID | tostring) |
     .workspace.privacyIdentity.serviceAccountAnnotations = $sa |
     .workspace.privacyIdentity.podLabels = $pl |
-    .memory.serviceAccountAnnotations = $sa |
-    .memory.podLabels = $pl |
     (.. | select(tag == "!!str")) style="double"'
 }
 
@@ -72,22 +67,6 @@ cloud_kms_values() {
   local vault
   vault="$(site_req azure.keyVault.name)" || return 1
   VAULT="https://$vault.vault.azure.net/" yq e -n '.poppy.account.encryption.vaultURL = strenv(VAULT)'
-}
-
-# cloud_memory_values: the tenant's documents are in the Blob container
-# <tenant>-documents of the site's azure.memory.storageAccount; without an
-# azure.memory block memory is turned off, and the chart renders no ingest
-# CronJob.
-cloud_memory_values() {
-  local tenant="$1" account
-  if site_has azure.memory; then
-    account="$(site_req azure.memory.storageAccount)" || return 1
-    ACCOUNT_URL="https://$account.blob.core.windows.net" CONTAINER="$tenant-documents" \
-      yq e -n '.memory.blob.accountURL = strenv(ACCOUNT_URL) | .memory.blob.container = strenv(CONTAINER)'
-  else
-    echo "memory: off for $tenant (site.yaml has no azure.memory block)" >&2
-    yq e -n '.memory.enabled = false'
-  fi
 }
 
 # cloud_before_chart: federate the workspace's subjects (identity.sh). The old

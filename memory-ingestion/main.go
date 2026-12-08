@@ -3,17 +3,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Command memory-ingestion is a small, source-only example of an ingestion
-// service. It reads text-like blobs from an Azure Blob container (keyless, with
-// workload identity), or text-like files from a local directory (SOURCE_DIR,
-// for local runs), and sends documents to Omnia's institutional batch-ingest
-// API. FORGET_SOURCE=<source> instead removes everything stored for that
+// service in three swappable stages: a Source lists and fetches documents, an
+// Extractor turns each into text, and run ingests it through Omnia's
+// institutional batch-ingest API. SOURCE_DIR reads text-like files from a
+// local directory; CRAWL_START_URL crawls a website. After a sync it waits until
+// memory has embedded the documents. FORGET_SOURCE=<source> instead removes everything stored for that
 // source. It never connects to the memory database.
 package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -21,6 +20,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -31,7 +31,7 @@ const (
 )
 
 type config struct {
-	memoryURL, workspace, blobAccountURL, blobContainer, source, tokenPath, dir, forgetSource string
+	memoryURL, workspace, source, tokenPath, dir, forgetSource, crawlURL string
 }
 
 type document struct {
@@ -90,36 +90,52 @@ func main() {
 		}
 		return
 	}
-	if cfg.dir != "" {
-		if err := syncDir(ctx, cfg, http.DefaultClient, log); err != nil {
-			log.Error("sync failed", "error", err)
-			os.Exit(1)
+	var src Source
+	var ex Extractor = byType{"": passthrough{}}
+	switch {
+	case cfg.dir != "":
+		src = dirSource{dir: cfg.dir, source: cfg.source}
+	case cfg.crawlURL != "":
+		maxPages, err := strconv.Atoi(env("CRAWL_MAX_PAGES", "500"))
+		if err != nil {
+			log.Error("invalid configuration", "error", "CRAWL_MAX_PAGES must be a number")
+			os.Exit(2)
 		}
-		return
+		c, err := newCrawler(cfg.crawlURL, maxPages, crawlClient(), log)
+		if err != nil {
+			log.Error("invalid configuration", "error", err)
+			os.Exit(2)
+		}
+		src = c
+		ex = byType{"text/html": htmlExtractor{}, "": passthrough{}}
+	default:
+		log.Error("invalid configuration", "error", "a source is required: set one of SOURCE_DIR, CRAWL_START_URL or FORGET_SOURCE")
+		os.Exit(2)
 	}
-	store, err := newBlobStore(cfg)
-	if err != nil {
-		log.Error("connect to blob storage", "error", err)
-		os.Exit(1)
+	wait, err := time.ParseDuration(env("WAIT_EMBEDDED_TIMEOUT", "10m"))
+	if err != nil || wait < 0 {
+		log.Error("invalid configuration", "error", "WAIT_EMBEDDED_TIMEOUT must be a non-negative duration such as 10m, or 0")
+		os.Exit(2)
 	}
-	if err := syncBlob(ctx, store, cfg, http.DefaultClient, log); err != nil {
+	if err := run(ctx, src, ex, cfg, http.DefaultClient, log); err != nil {
 		log.Error("sync failed", "error", err)
 		os.Exit(1)
+	}
+	if wait > 0 {
+		if err := waitEmbedded(ctx, http.DefaultClient, cfg, wait, 5*time.Second, log); err != nil {
+			log.Error("documents not searchable yet", "error", err)
+			os.Exit(1)
+		}
 	}
 }
 
 func loadConfig() (config, error) {
 	c := config{
 		memoryURL: env("MEMORY_API_URL", ""), workspace: env("WORKSPACE_ID", ""),
-		blobAccountURL: env("BLOB_ACCOUNT_URL", ""), blobContainer: env("BLOB_CONTAINER", ""),
-		source: env("MEMORY_SOURCE", "blob"), tokenPath: env("MEMORY_TOKEN_PATH", ""),
-		dir: env("SOURCE_DIR", ""), forgetSource: env("FORGET_SOURCE", ""),
+		source: env("MEMORY_SOURCE", "intranet"), tokenPath: env("MEMORY_TOKEN_PATH", ""),
+		dir: env("SOURCE_DIR", ""), forgetSource: env("FORGET_SOURCE", ""), crawlURL: env("CRAWL_START_URL", ""),
 	}
 	required := map[string]string{"MEMORY_API_URL": c.memoryURL, "WORKSPACE_ID": c.workspace}
-	if c.dir == "" && c.forgetSource == "" {
-		required["BLOB_ACCOUNT_URL"] = c.blobAccountURL
-		required["BLOB_CONTAINER"] = c.blobContainer
-	}
 	for name, value := range required {
 		if value == "" {
 			return config{}, fmt.Errorf("%s is required", name)
@@ -128,52 +144,37 @@ func loadConfig() (config, error) {
 	return c, nil
 }
 
-// syncDir ingests every text-like file directly in cfg.dir, then sends the
-// manifest so memory-api forgets documents no longer present. Entries whose
-// names start with "." are skipped: a mounted ConfigMap keeps its real files
-// under "..data" and exposes them as symlinks, which os.ReadFile follows.
-func syncDir(ctx context.Context, cfg config, client *http.Client, log *slog.Logger) error {
-	entries, err := os.ReadDir(cfg.dir)
+// dirSource reads the text-like files directly in dir. Entries whose names
+// start with "." are skipped: a mounted ConfigMap keeps its real files under
+// "..data" and exposes them as symlinks, which os.ReadFile follows.
+type dirSource struct{ dir, source string }
+
+func (d dirSource) Site() string { return "file://" + d.source }
+
+func (d dirSource) Fetch(context.Context) ([]Fetched, error) {
+	entries, err := os.ReadDir(d.dir)
 	if err != nil {
-		return fmt.Errorf("read source directory: %w", err)
+		return nil, fmt.Errorf("read source directory: %w", err)
 	}
-	var n tally
-	present := &manifest{Kind: "document", Keys: []string{}}
-	batch := make([]document, 0, batchSize)
+	var out []Fetched
 	for _, entry := range entries {
 		name := entry.Name()
-		if strings.HasPrefix(name, ".") || entry.IsDir() || !textLike(name) {
+		if hidden(name) || entry.IsDir() || !textLike(name) {
 			continue
 		}
-		// In the manifest before it is read, as syncBlob does: a file that
-		// fails to read this time is skipped, but memory-api keeps the copy it
-		// already holds rather than forgetting it.
-		url := "file://" + cfg.source + "/" + name
-		present.Keys = append(present.Keys, url)
-		body, err := os.ReadFile(filepath.Join(cfg.dir, name))
-		if err != nil {
-			log.Warn("skip file", "name", name, "error", err)
-			continue
+		f := Fetched{URL: d.Site() + "/" + name, ContentType: "text/plain"}
+		body, err := os.ReadFile(filepath.Join(d.dir, name))
+		switch {
+		case err != nil:
+			f.Err = err
+		case len(body) > maxObjectBytes:
+			f.Err = fmt.Errorf("exceeds %d-byte limit", maxObjectBytes)
+		default:
+			f.Body = body
 		}
-		if len(body) > maxObjectBytes {
-			log.Warn("skip file", "name", name, "error", "exceeds size limit")
-			continue
-		}
-		hash := sha256.Sum256(body)
-		batch = append(batch, document{Title: name, URL: url, Site: "file://" + cfg.source, Text: string(body), ContentHash: "sha256:" + hex.EncodeToString(hash[:])})
-		if len(batch) == batchSize {
-			if err := post(ctx, client, cfg, batch, nil, &n); err != nil {
-				return err
-			}
-			batch = batch[:0]
-		}
+		out = append(out, f)
 	}
-	if err := post(ctx, client, cfg, batch, present, &n); err != nil {
-		return err
-	}
-	log.Info("sync complete", "dir", cfg.dir, "documents", len(present.Keys),
-		"accepted", n.accepted, "skipped", n.skipped, "forgotten", n.forgotten, "embedding_backlog", n.backlog)
-	return nil
+	return out, nil
 }
 
 // post sends one batch and adds memory-api's counts to n. A network error, a

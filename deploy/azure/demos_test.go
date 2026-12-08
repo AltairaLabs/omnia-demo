@@ -103,8 +103,12 @@ func TestDemosAzureOrder(t *testing.T) {
 	if tenantAt < 0 || cmAt < 0 || demoAt < 0 || idAt < 0 || !(tenantAt < cmAt && cmAt < idAt && idAt < demoAt) {
 		t.Fatalf("order tenant=%d configmap=%d identity=%d demo=%d: %v", tenantAt, cmAt, idAt, demoAt, log)
 	}
-	if count(log[demoAt+1:], "helm") != 0 || count(log[demoAt+1:], "create") != 0 {
-		t.Errorf("only the prune runs after the chart: %v", log[demoAt+1:])
+	// After the chart: the prune, then (memory tenant) the first crawl, the
+	// only thing created.
+	after := log[demoAt+1:]
+	if count(after, "helm") != 0 || count(after, "create") != 1 ||
+		!strings.Contains(after[len(after)-1], "-n larkmere-mutual create job memory-ingest-deploy-") {
+		t.Errorf("only the prune and the first crawl run after the chart: %v", after)
 	}
 	for _, s := range []string{"profiles/common.yaml", "profiles/larkmere-mutual.yaml",
 		"--set namespace=larkmere-mutual", "--wait --timeout 10m"} {
@@ -163,6 +167,44 @@ func TestIdentityPruneAfterChart(t *testing.T) {
 	}
 }
 
+// The ingest crawls the in-cluster intranet and needs no cloud identity, so
+// memory-ingest is not a wanted credential: a live one from before is legacy,
+// and prune removes it, but only once the chart has applied.
+func TestPruneRemovesLegacyMemoryIngestCredential(t *testing.T) {
+	fx := demosFixtures()
+	fx[allCredsQuery] = creds("memory-ingest")
+	log, out, err := scripttest.Run(t, demosScript, tenantEnv("site-full.yaml", nil), fx)
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	demoAt, deleteAt := -1, -1
+	for i, l := range log {
+		if demoAt < 0 && count([]string{l}, "helm", "upgrade --install larkmere-mutual ") == 1 {
+			demoAt = i
+		}
+		if count([]string{l}, "federated-credential delete", "--name cred-memory-ingest ") == 1 {
+			deleteAt = i
+		}
+	}
+	if demoAt < 0 || deleteAt < 0 || deleteAt < demoAt {
+		t.Fatalf("want the memory-ingest credential deleted after the chart (chart=%d delete=%d): %v", demoAt, deleteAt, log)
+	}
+	if count(log, "federated-credential create", "memory-ingest") != 0 {
+		t.Errorf("federated memory-ingest again: %v", log)
+	}
+
+	fx[workspaceQuery] = ""
+	log, out, err = scripttest.Run(t, demosScript, tenantEnv("site-full.yaml", map[string]string{
+		"FAKE_FAIL": "helm * upgrade --install larkmere-mutual *",
+	}), fx)
+	if err == nil {
+		t.Fatalf("want the failed install to fail demos.sh: %s", out)
+	}
+	if count(log, "federated-credential delete") != 0 {
+		t.Errorf("memory-ingest credential removed after a failed install: %v", log)
+	}
+}
+
 func TestDemosNeedsCloudIdentity(t *testing.T) {
 	fx := demosFixtures()
 	fx["*cloudIdentity*"] = ""
@@ -185,7 +227,7 @@ func TestEveryTenantDeclaresModelsIdentity(t *testing.T) {
 		t.Skip("helm not installed")
 	}
 	root, _ := filepath.Abs("../..")
-	native := map[string]bool{"ServiceAccount/privacy-identity": true, "ServiceAccount/memory-ingest": true, "CronJob/memory-ingest": true}
+	native := map[string]bool{"ServiceAccount/privacy-identity": true}
 	for _, tenant := range demoTenants {
 		d := decodeDocs(t, lintRender(t, root, tenant))
 		ws := d["Workspace/"+tenant]

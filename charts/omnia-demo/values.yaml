@@ -51,9 +51,8 @@ workspace:
   # system:serviceaccount:<ns>:omnia-identity-<name>; deploy/<cloud>/identity.sh
   # federates it. None of those may also have native identity on the cloud
   # (Omnia refuses the reference), so spec.runtime carries none, and nothing
-  # else in this chart gives them any. Only privacy-api (privacyIdentity) and the
-  # ingest CronJob (memory.serviceAccountAnnotations, memory.podLabels) keep
-  # native identity. `make demos` sets the ids from the omnia-workspace ConfigMap.
+  # else in this chart gives them any. Only privacy-api (privacyIdentity) keeps
+  # native identity; the ingest CronJob holds no cloud credential. `make demos` sets the ids from the omnia-workspace ConfigMap.
   cloudIdentity:
     enabled: true
     name: models
@@ -84,9 +83,7 @@ workspace:
     podLabels: {}
 
 memory:
-  # Off until a Blob container is named: memory.blob below.
-  # deploy/lib/site-values.sh sets it from the cloud (on Azure, site.yaml's
-  # azure.memory block).
+  # Off until the tenant has an intranet: memory.intranet.site below.
   enabled: false
   # The workspace the documents are ingested into: its name or UID. Empty: the
   # chart's Workspace (workspace.name, else namespace). memory-api refuses any
@@ -94,21 +91,30 @@ memory:
   workspaceID: ""
   # Empty: the workspace's own memory-api (see workspace.serviceGroup).
   apiURL: ""
-  # Where the connector reads documents from. blob is the only source the chart
-  # runs.
-  source: blob
-  # The private Blob container the company's documents live in. The connector
-  # reads it keylessly, with the native workload identity of the memory-ingest
-  # ServiceAccount (serviceAccountAnnotations below) and its pod labels.
-  # `make memory` creates and seeds it from memory-documents/<tenant>/.
-  blob:
-    accountURL: ""
-    container: ""
-  # The ingest CronJob's native workload identity: its ServiceAccount's
-  # annotations and its pods' labels. `make demos` sets them from the
-  # omnia-workspace ConfigMap's nativeIdentity.
-  serviceAccountAnnotations: {}
-  podLabels: {}
+  # Where the connector reads documents from, as recorded on each memory
+  # (the source_ref prefix). The chart runs the crawl of the intranet.
+  source: intranet
+  # How long a run waits for what it ingested to be embedded and searchable
+  # before it succeeds. 0 disables the wait.
+  waitEmbeddedTimeout: 10m
+  crawl:
+    # Most pages one run reads; a larger site fails the run rather than being
+    # silently truncated.
+    maxPages: 500
+  # The company's intranet the connector crawls: the demo-sites image run with
+  # --intranet. It stands in for the company's document system (see
+  # templates/intranet.yaml and docs/stand-ins.md). Pages are published to it
+  # through `kubectl port-forward`; the PVC holds the only copy.
+  intranet:
+    # demo-sites --site: the tenant's company, e.g. larkmere-mutual. Required
+    # when memory.enabled.
+    site: ""
+    storageSize: 64Mi
+    image:
+      repository: ghcr.io/altairalabs/omnia-demo-sites
+      # Empty: the chart's appVersion.
+      tag: ""
+      pullPolicy: IfNotPresent
   # Cron schedule of the ingest CronJob. An upgrade never runs it.
   schedule: "0 * * * *"
   # Optional bearer token for protected memory-api installations. The Secret
@@ -741,8 +747,8 @@ analystWorkbench:
 # A chat agent that answers engineers' questions about switching, isolation
 # and safety, fault finding and meter exchange from the field manuals. The
 # manuals are documents ingested into the workspace's institutional memory by
-# the memory CronJob (memory.enabled, from the tenant's Blob
-# container, seeded from memory-documents/wrenmoor-energy/), and retrieved into the prompt every turn.
+# the memory CronJob (memory.enabled, crawled from the tenant's intranet,
+# whose field-manuals/ folder holds them), and retrieved into the prompt every turn.
 #
 # Requires Omnia Enterprise institutional memory, and a workspace memory
 # service with an embedding provider for semantic retrieval.

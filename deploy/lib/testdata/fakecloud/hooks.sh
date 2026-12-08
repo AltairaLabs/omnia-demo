@@ -23,11 +23,6 @@ cloud_kms_values() {
   printf 'poppy:\n  account:\n    encryption:\n      vaultURL: https://kms.example.com/\n'
 }
 
-cloud_memory_values() {
-  _fake_hook cloud_memory_values "$1" || return 1
-  printf 'memory:\n  blob:\n    accountURL: https://docs.example.com\n    container: %s-documents\n' "$1"
-}
-
 cloud_before_chart() { _fake_hook cloud_before_chart "$1"; }
 
 cloud_after_chart() { _fake_hook cloud_after_chart "$1"; }

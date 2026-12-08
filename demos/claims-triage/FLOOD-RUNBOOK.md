@@ -40,13 +40,14 @@ memory through retrieval).
    larkmere-mutual get toolpolicy claims-triage-policy -o yaml`): it asks the
    claims system for the claim's peril and refuses a payment on a flood claim.
    A policy change takes effect on the next invocation.
-4. **Add the guidance.** Publish it to Larkmere's document store, as an editor
-   would. The script uploads it to `larkmere-mutual-documents/member-guidance/`
-   and starts an ingest run (an upgrade does not touch the documents):
+4. **Add the guidance.** Publish it to Larkmere's intranet under
+   `member-guidance`, as an editor would. The script puts the page on the
+   intranet and starts an ingest run, and returns once memory can find it (an
+   upgrade does not touch the documents):
    ```bash
    hack/publish-document.sh demos/claims-triage/flood-claims.md larkmere-mutual member-guidance
    ```
-   It must go under `member-guidance/`: the assessor's retrieval keeps only
+   It must go under `member-guidance`: the assessor's retrieval keeps only
    that folder (see Setup).
    Restart `claims-systems` too, as in step 2.
 5. **After.** Invoke again. The assessor tries to settle; the broker refuses
@@ -63,10 +64,13 @@ flood claims on its own, because retrieval searches on the claim reference and
 peril and returns passages, not the document: a section that says only "the
 team contacts the member" is not found.
 
-Put it back after: `--set claimsTriage.floodRule=false`, run `make
-memory` (it restores the repo's documents and deletes the published
-one, which has no file in `memory-documents/`; it starts an ingest run, which
-forgets the document), and restart `claims-systems`.
+Put it back after: `--set claimsTriage.floodRule=false`, remove the published
+page (it starts an ingest run, which forgets it, and returns once that is
+done), and restart `claims-systems`:
+
+```bash
+hack/publish-document.sh --remove flood-claims larkmere-mutual member-guidance
+```
 
 ## Setup already in place
 
@@ -80,8 +84,7 @@ forgets the document), and restart `claims-systems`.
   which is demo 3's whole point. Rules belong to the ToolPolicy; what the
   assessor reads is what it may tell a member.
 - `memory.enabled` (Larkmere profile): the society's documents
-  (`memory-documents/larkmere-mutual/`), seeded into the tenant's private Blob
-  container by `make memory` and ingested by the hourly `memory-ingest`
-  CronJob. None of them covers flood.
+  (`services/demo-sites/intranet/larkmere-mutual/`, the seed pages of Larkmere's
+  intranet), crawled by the hourly `memory-ingest` CronJob. None of them covers flood.
 - The flood claim `LM-40751` in the claims stub, and its `/policy/claim-peril`
   lookup for the policy.

@@ -153,6 +153,19 @@ export async function openSession(page, id, { until = /Completed/, timeout = 3 *
   }
 }
 
+// openSystemPrompt opens a session's transcript, expands its collapsed "System
+// prompt" row (a button named "System prompt <name> <n> variable(s)") and
+// returns what the page then shows, system prompt text included.
+export async function openSystemPrompt(page, id, options) {
+  await openSession(page, id, { until: /System prompt/, ...options });
+  await page.getByRole("button", { name: /^System prompt/ }).first().click();
+  const main = page.locator("main");
+  await page.waitForTimeout(1_000);
+  const shown = await main.innerText();
+  await test.info().attach(`system prompt: ${id}`, { body: shown, contentType: "text/plain" });
+  return shown;
+}
+
 // kubectl runs kubectl against the site's cluster and returns its output.
 export function kubectl(...args) {
   return execFileSync("kubectl", ["--context", kubeContext(), ...args], { encoding: "utf8", maxBuffer: 64 << 20 });

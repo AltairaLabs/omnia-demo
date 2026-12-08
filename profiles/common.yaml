@@ -49,11 +49,14 @@ workspace:
   # workspace.cloudIdentity); `make demos` sets its ids from the workspace's
   # omnia-workspace ConfigMap and federates its one subject.
 
-# Off by default; a tenant that ingests documents turns it on (and the site's
-# memory block says where they are: deploy/lib/site-values.sh).
+# Off by default; a tenant that ingests documents turns it on and names its
+# intranet (memory.intranet.site), which the ingest crawls. The ingest and the
+# intranet (a demo-sites image) are pinned together, to the same build: the
+# crawler and the pages it reads change in step.
 memory:
   enabled: false
-  image: { tag: sha-682590d }
+  image: { tag: sha-4a51c3d }
+  intranet: { image: { tag: sha-4a51c3d } }
 
 # The chart's images default to its appVersion, which only exists once that
 # omnia-demo release is tagged. Until then (chart from a sibling checkout), pin

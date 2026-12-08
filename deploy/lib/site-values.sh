@@ -17,9 +17,9 @@
 # Providers need must be in site.yaml's `models`; a tenant whose profile has the
 # card line on gets it turned off when there is no `models.realtime`. What only
 # the cloud knows comes from its hooks (deploy/<cloud>/hooks.sh): a Poppy
-# Company's key (cloud_kms_values) and a memory tenant's documents
-# (cloud_memory_values). A required field that is missing stops the script
-# before it prints anything.
+# Company's key (cloud_kms_values). Memory needs nothing from the site: whether
+# it is on comes from the tenant's profile alone. A required field that is
+# missing stops the script before it prints anything.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -94,14 +94,6 @@ esac
 # present when models.<role>.model is set, here and in the chart alike.
 role_present() { [ -n "$(site_get "models.$1.model")" ]; }
 
-# Memory is optional. A tenant whose profile turns memory on gets the cloud's
-# answer: where its documents are, or memory turned off when the site gives
-# none (the chart then renders no ingest CronJob).
-memory=""
-if [ -f "$profile_dir/$tenant.yaml" ] && [ "$(yq e '.memory.enabled' "$profile_dir/$tenant.yaml")" = "true" ]; then
-  memory="$(cloud_memory_values "$tenant")"
-fi
-
 refs=""
 if [ "${#profile_files[@]}" -gt 0 ]; then
   refs="$(yq ea '.. | select(tag == "!!str")' "${profile_files[@]}" | sort -u)"
@@ -157,10 +149,6 @@ fi
 if [ -n "$guard_store" ]; then
   STORE="$guard_store" KEY="$guard_key" \
     yq e -n '.piiChat.guardrail.enabled = true | .piiChat.guardrail.clusterSecretStore = strenv(STORE) | .piiChat.guardrail.keyVaultSecret = strenv(KEY)'
-fi
-
-if [ -n "$memory" ]; then
-  printf '%s\n' "$memory"
 fi
 
 case "$tenant" in

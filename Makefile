@@ -6,7 +6,7 @@
 # (copy deploy/<cloud>/site.example.yaml): its top-level `cloud:` names the
 # cloud, and `kubeContext:` the cluster every kubectl and helm here uses.
 #
-# A cloud step (tenant, poppy, memory, storage, ...) runs
+# A cloud step (tenant, poppy, ...) runs
 # deploy/<cloud>/<step>.sh for the site's cloud; a cloud with no such script
 # fails with "<step> is not available on cloud <cloud>". demos, builder,
 # omnia-values and lint run the same scripts on every cloud (deploy/lib),
@@ -91,7 +91,7 @@ endef
 IMAGE_REGISTRY ?=
 IMAGE_TAG      ?=
 
-.PHONY: demos builder lint tenant tenant-remove poppy storage memory omnia-values
+.PHONY: demos builder lint tenant tenant-remove poppy omnia-values
 
 # A tenant's cloud side on your own Omnia install, described by
 # deploy/site.yaml. DRY_RUN=1 prints every write.
@@ -113,21 +113,6 @@ tenant-remove:
 # tenant whose profile uses it. Prints the vault URL for the profiles.
 poppy:
 	@$(call dispatch,poppy)
-
-# The storage account for institutional memory (created when missing: Entra ID
-# only, no public access) and Storage Blob Data Contributor on it for you, so
-# that `make memory` can write. Run once, before `make memory`. If you cannot
-# assign roles there, it prints the grants for someone who can.
-storage:
-	@$(call dispatch,storage)
-
-# Institutional memory's cloud side: a private Blob container per memory tenant,
-# its documents from memory-documents/<tenant>/ (only changed files upload; files
-# removed here are deleted there), and Storage Blob Data Reader on the container
-# for the tenant's identity. A no-op without an `azure.memory` block in site.yaml. Run
-# it before or after `make demos`; the CronJob it triggers comes from demos.
-memory:
-	@$(call dispatch,memory)
 
 # The Omnia Helm values the demo needs on your install (trusted issuers, default
 # exposure), from deploy/site.yaml into out/omnia-values.yaml. Prints the
@@ -305,9 +290,6 @@ lint:
 	    --set-string "workspace.cloudIdentity.azure.clientID=lint" \
 	    --set-string "workspace.privacyIdentity.serviceAccountAnnotations.azure\.workload\.identity/client-id=lint" \
 	    --set-string "workspace.privacyIdentity.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=lint" \
-	    --set-string "workspace.privacyIdentity.podLabels.azure\.workload\.identity/use=true" \
-	    --set-string "memory.serviceAccountAnnotations.azure\.workload\.identity/client-id=lint" \
-	    --set-string "memory.serviceAccountAnnotations.azure\.workload\.identity/tenant-id=lint" \
-	    --set-string "memory.podLabels.azure\.workload\.identity/use=true" >/dev/null; \
+	    --set-string "workspace.privacyIdentity.podLabels.azure\.workload\.identity/use=true" >/dev/null; \
 	  echo "$$t renders"; \
 	done

@@ -2,8 +2,8 @@
 #
 # STAND-IN, for config.manuals.arena.yaml only (never in the shipped pack).
 # What it fakes: the platform's memory__recall, which in Omnia searches the
-# workspace's institutional memory (the field manuals ingested from
-# memory-documents/wrenmoor-energy/).
+# workspace's institutional memory (the field manuals crawled from
+# the field-manuals/ pages of Wrenmoor's intranet).
 # What the real one provides: ranked passages from whatever manuals match the
 # query, with their references.
 # What changes because of the fake: a local arena run offers the model no

@@ -60,7 +60,7 @@ stringData:
 # What this workspace offers whoever installs into it; demos pick Providers by
 # name. cloudIdentity is the cloud block of the Workspace's cloud identity
 # (spec.cloudIdentities[].azure). nativeIdentity is what a pod that keeps its
-# own workload identity carries (privacy-api, memory-ingest): the
+# own workload identity carries (privacy-api): the
 # ServiceAccount annotations and the pod labels.
 apiVersion: v1
 kind: ConfigMap

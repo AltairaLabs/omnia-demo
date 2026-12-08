@@ -1,0 +1,152 @@
+{{- if .Values.memory.enabled }}
+{{- $ns := .Values.namespace }}
+{{- $in := .Values.memory.intranet }}
+{{- $site := required "memory.intranet.site is required when memory.enabled (the demo-sites --site the tenant's intranet serves)" $in.site }}
+---
+# The company's intranet: the pages the memory-ingest CronJob crawls into
+# institutional memory.
+#
+# STAND-IN (see docs/stand-ins.md). It fakes the company's document system.
+#   Fakes:  a document store with pages and folders, served over HTTP by the
+#           demo-sites binary (--intranet), the pages kept on a PVC.
+#   Real:   a system with sign-in, editors and page versions, which a crawler
+#           reads with a service account's read access (and, for the
+#           connector, only what that account may see).
+#   Downstream: there is no sign-in, so anything that can reach the listener
+#           can read, publish (PUT) or delete (DELETE) a page, and a page it
+#           publishes is crawled into institutional memory.
+#     - The NetworkPolicy below admits only the memory-ingest pods, but only
+#       where the Workspace does not isolate its namespace. Under Workspace
+#       isolation (the default) the workspace's own policy also admits every
+#       in-namespace pod except sandboxes, and policies add up, so this one
+#       narrows nothing there. What stands between those pods and the intranet
+#       is that no agent has an arbitrary HTTP tool; give one that and it can
+#       publish.
+#     - The operator publishes through `kubectl port-forward`, which does not
+#       pass through this policy.
+#     - The PVC is the only copy of published pages: delete it and they are
+#       gone.
+#
+# There is no HTTPRoute: the intranet is never served outside the namespace.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: intranet
+  namespace: {{ $ns }}
+  labels:
+    app.kubernetes.io/part-of: {{ .Chart.Name }}
+    app.kubernetes.io/component: intranet
+spec:
+  replicas: 1
+  # One writer on a ReadWriteOnce volume: stop the old pod before the new one.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: intranet
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: intranet
+        app.kubernetes.io/part-of: {{ .Chart.Name }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        # Numeric, because runAsNonRoot alone cannot be verified against a
+        # distroless image whose USER is the NAME "nonroot".
+        runAsUser: 65532
+        runAsGroup: 65532
+        # Makes the PVC writable by the non-root user.
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: intranet
+          image: {{ include "omnia-demo.image" (dict "root" $ "image" $in.image) }}
+          imagePullPolicy: {{ $in.image.pullPolicy }}
+          args:
+            - --intranet
+            - --site
+            - {{ $site }}
+            - --intranet-store
+            - /var/lib/intranet
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - { name: pages, mountPath: /var/lib/intranet }
+          resources:
+            requests:
+              cpu: "10m"
+              memory: "32Mi"
+            limits:
+              cpu: "100m"
+              memory: "64Mi"
+      volumes:
+        - name: pages
+          persistentVolumeClaim:
+            claimName: intranet-pages
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: intranet
+  namespace: {{ $ns }}
+  labels:
+    app.kubernetes.io/part-of: {{ .Chart.Name }}
+spec:
+  selector:
+    app.kubernetes.io/name: intranet
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: intranet-pages
+  namespace: {{ $ns }}
+  labels:
+    app.kubernetes.io/part-of: {{ .Chart.Name }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: {{ $in.storageSize }}
+---
+# Who may reach the intranet: the crawler alone, on 8080, where the Workspace
+# does not isolate its namespace. Under isolation the workspace's own policy
+# admits the other in-namespace pods too (see the stand-in note above). A
+# NetworkPolicy sees ports, not paths, so it cannot tell a read from a PUT.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: intranet
+  namespace: {{ $ns }}
+  labels:
+    app.kubernetes.io/part-of: {{ .Chart.Name }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: intranet
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: memory-ingest
+      ports:
+        - port: 8080
+          protocol: TCP
+{{- end }}

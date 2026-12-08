@@ -17,50 +17,44 @@ The copilot is an internal tool: drive it from the dashboard console (Console,
 1. Ask: *"I've opened the points of isolation on an HV ring main unit and
    locked them off. What exactly do I do next?"* The answer lists the manual's
    steps: caution notices, prove dead, apply earths.
-2. The safety team updates the manual. Edit
-   `memory-documents/wrenmoor-energy/isolation-and-safety.md` (leave it
-   uncommitted), add a step after "Prove dead" (the take used *"Photograph the
-   indicator showing dead and attach the photo to the job in FieldDesk before
-   you apply any earths."*), and seed it:
+2. The safety team updates the manual. Copy the seed page
+   `services/demo-sites/intranet/wrenmoor-energy/field-manuals/isolation-and-safety.md`
+   out of the repo (do not edit it in place), add a step after "Prove dead"
+   (the take used *"Photograph the indicator showing dead and attach the photo
+   to the job in FieldDesk before you apply any earths."*), and publish it to
+   Wrenmoor's intranet:
    ```bash
-   make memory
-   # ==> uploading wrenmoor-energy-documents/isolation-and-safety.md
-   # ==> starting a memory-ingest run in wrenmoor-energy
+   hack/publish-document.sh /tmp/isolation-and-safety.md wrenmoor-energy field-manuals
    ```
-   `make memory` uploads only the file that changed to the tenant's Blob
-   container and starts a run of the `memory-ingest` CronJob. Follow it with
-   `kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n wrenmoor-energy logs -f job/<the memory-ingest-... job it started>`;
-   the last line is `sync complete` with `"documents":5`.
+   The script PUTs the page, which shadows the seed page of the same name,
+   starts a `memory-ingest` run and returns once memory can find the new text.
 3. Start a new conversation and ask the same question. The answer now
    includes the photo step. Reload the console page to start it: on Omnia main
    e33940cd6 the console's reset button clears the screen but keeps sending to
    the old session, so the answer comes from that conversation's history.
 4. Put the manual back:
    ```bash
-   git checkout memory-documents/wrenmoor-energy/isolation-and-safety.md
-   make memory
+   hack/publish-document.sh --remove isolation-and-safety wrenmoor-energy field-manuals
    ```
+   Removing the published page shows the seed page again.
 
-Verified live 2026-11-12 with `memory__recall`: before the edit, the steps
-quoted from the manual; after, the same answer with the photo step, word for
-word, from the re-ingested section.
+Verified live 2026-11-12 with `memory__recall` on the earlier Blob path:
+before the edit, the steps quoted from the manual; after, the same answer
+with the photo step, word for word, from the re-ingested section. On the
+intranet, the copilot's recall from the crawled manuals is verified (make
+smoke, 2026-12-07) and publishing a page is verified for the flood guidance;
+this edit beat itself has not been re-run on the intranet.
 
 ## Gotchas
 
-- **Redeploying does not undo the edit.** An upgrade never runs the ingest and
-  the Blob container keeps your edited manual. Only `make memory` from a
-  working tree without the edit puts the original back, so reset with step 4
-  when you are done.
+- **Redeploying does not undo the edit.** The published page lives on the
+  intranet's volume, so an upgrade keeps it. Reset with step 4 when you are
+  done.
 - **Sections and chunks.** Each manual section is stored twice: a section item
   (`#section-N`, a summary of its opening lines) and its full text (`#N`).
   Recall can return both; the full text is the one with every step.
-- **An empty container forgets every manual.** The connector sends the list of
-  documents the container holds, and memory forgets the rest. `make
-  memory` refuses to seed from an empty documents directory for that
-  reason.
-- **A new grant needs a few minutes.** The first `make memory` for a
-  tenant grants its identity read access to the container; Azure takes a few
-  minutes to honour it, so the script does not start a run then. Run it again
-  later.
-- **A changed manual needs a moment to embed.** The ingest reports an
-  `embedding_backlog`; wait a few seconds before asking again.
+- **An empty crawl forgets every manual.** The adapter sends the list of
+  pages the intranet holds, and memory forgets the rest.
+- **The script waits for the embed.** A run completes only once memory-api's
+  embedding backlog is empty, so the new step is searchable when the script
+  returns.

@@ -24,9 +24,6 @@ azure:
   keyVault:
     name: kv-demo
     resourceGroup: rg-kv
-  memory:
-    storageAccount: stdocs
-    resourceGroup: rg-docs
 models:
   main: { model: gpt-4o }
   long: { model: gpt-4o }

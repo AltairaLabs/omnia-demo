@@ -5,8 +5,9 @@
 # (cloud_tenant_values), between the cloud's two trust hooks: the trust the
 # chart needs is made before it (cloud_before_chart), and the trust it left
 # unused removed only once it is applied (cloud_after_chart). The hooks are the
-# cloud's deploy/<cloud>/hooks.sh (deploy/README.md). What `make demos` runs
-# for each tenant.
+# cloud's deploy/<cloud>/hooks.sh (deploy/README.md). A tenant with memory on
+# then gets one memory-ingest run, started but not waited for. What
+# `make demos` runs for each tenant.
 #
 #   deploy/lib/demos.sh <tenant>
 #
@@ -55,6 +56,10 @@ fi
 echo "==> $tenant"
 bash "$tenant_step" "$tenant"
 
+# The Secrets no chart or cloud can make (the Company sign-in's), from .env,
+# now the namespace exists.
+PROFILE_DIR="$profile_dir" bash "$here/secrets.sh" "$tenant"
+
 # The tenant's values only the cloud knows (its identity, which the tenant
 # step made), layered last.
 cloud_tenant_values "$tenant" >"$tenant_values"
@@ -73,3 +78,15 @@ run "${HELM[@]}" upgrade --install "$tenant" "$chart" -n "$tenant" \
   --wait --timeout 10m >"$quiet"
 
 cloud_after_chart "$tenant"
+
+# A tenant whose profile turns memory on gets its first crawl now: the
+# memory-ingest CronJob runs hourly and is no Helm hook, so without this run
+# memory would hold nothing (after an install) or only what the last run saw
+# (after an upgrade) for up to an hour. It is started, not waited for.
+memory_on="$(yq ea '. as $p ireduce ({}; . * $p) | .memory.enabled == true' \
+  "$profile_dir/common.yaml" "$profile_dir/$tenant.yaml")"
+if [ "$memory_on" = true ]; then
+  ingest_job="memory-ingest-deploy-$(date +%s)"
+  run "${KUBECTL[@]}" -n "$tenant" create job "$ingest_job" --from=cronjob/memory-ingest
+  echo "==> first memory crawl started; follow it: ${KUBECTL[*]} -n $tenant logs -f job/$ingest_job"
+fi

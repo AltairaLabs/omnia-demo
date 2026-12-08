@@ -1,13 +1,27 @@
-# Building a memory ingestion connector
+# An example ingestion adapter
 
 This directory is a working example of the piece a customer writes to get their
-own documents into Omnia's institutional memory: a **source connector**. It is
-a few small Go files ([`main.go`](main.go), [`blob.go`](blob.go), [`forget.go`](forget.go)), and the Wrenmoor Energy
-demo runs it to load the field manuals its field-service copilot answers from.
+own documents into Omnia's institutional memory: an **ingestion adapter**. It
+is a few small Go files, and the demo runs it as a CronJob that crawls the
+company intranet at `http://intranet.<namespace>.svc:8080/docs/`.
 
-Use it as the template for a connector to SharePoint, Confluence, a DMS, a
-ticketing system or a file share. The source changes; the boundary and the
-contract below do not.
+Use it as the template for an adapter to SharePoint, Confluence, S3, a DMS or
+a file share. The source changes; the boundary and the contract below do not.
+
+## Three stages
+
+```
+Source  ->  Extractor  ->  Ingest
+```
+
+| Stage | Interface | Here |
+|---|---|---|
+| **Source** lists and fetches every document it holds | `Source` in [`adapter.go`](adapter.go): `Site()` and `Fetch(ctx) ([]Fetched, error)` | [`crawl.go`](crawl.go) walks a website; `dirSource` in [`main.go`](main.go) reads a directory |
+| **Extractor** turns one fetched document into a title and text | `Extractor` in [`adapter.go`](adapter.go): `Extract(Fetched) (title, text, err)` | [`html.go`](html.go) converts a page's main content to Markdown; `passthrough` takes text as it is; `byType` picks one by media type |
+| **Ingest** posts batches to memory-api with the manifest | `run` and `post` in [`adapter.go`](adapter.go) and [`main.go`](main.go) | unchanged whatever the source |
+
+After a successful sync, [`wait.go`](wait.go) waits until memory has embedded
+what was sent (see "Waiting until it is searchable").
 
 ## The boundary
 
@@ -42,12 +56,12 @@ Content-Type: application/json
 ```json
 {
   "workspace_id": "wrenmoor-energy",
-  "source": "blob",
+  "source": "intranet",
   "documents": [
     {
-      "title": "isolation-and-safety.md",
-      "url": "https://acct.blob.core.windows.net/wrenmoor-energy-documents/isolation-and-safety.md",
-      "site": "https://acct.blob.core.windows.net/wrenmoor-energy-documents",
+      "title": "Isolation and safety",
+      "url": "http://intranet.wrenmoor-energy.svc:8080/docs/manuals/isolation-and-safety",
+      "site": "http://intranet.wrenmoor-energy.svc:8080",
       "text": "# Isolation and safety\n...",
       "modified_at": "2026-11-09T21:14:03Z",
       "content_hash": "sha256:9f2c..."
@@ -55,7 +69,7 @@ Content-Type: application/json
   ],
   "present": {
     "kind": "document",
-    "keys": ["https://acct.blob.core.windows.net/wrenmoor-energy-documents/isolation-and-safety.md", "..."]
+    "keys": ["http://intranet.wrenmoor-energy.svc:8080/docs/manuals/isolation-and-safety", "..."]
   }
 }
 ```
@@ -102,31 +116,56 @@ issued for the workspace (`memory.auth.secretName` in the chart).
 |---|---|---|
 | `MEMORY_API_URL` | yes | Base URL of the workspace's memory-api |
 | `WORKSPACE_ID` | yes | Workspace name or UID |
-| `BLOB_ACCOUNT_URL` | for Blob | Storage account URL, for example `https://<account>.blob.core.windows.net` |
-| `BLOB_CONTAINER` | for Blob | Container to read |
-| `SOURCE_DIR` | no | Read files from this directory instead of Blob, for local runs |
-| `FORGET_SOURCE` | no | Forget mode: remove every document stored for this source, then exit. Reads nothing; needs only `MEMORY_API_URL` and `WORKSPACE_ID` |
-| `MEMORY_SOURCE` | no | The `source` name (default `blob`) |
+| `CRAWL_START_URL` | one of the three | Crawl the site from this URL (see below) |
+| `SOURCE_DIR` | one of the three | Read text-like files from this directory, for local runs |
+| `FORGET_SOURCE` | one of the three | Forget mode: remove every document stored for this source, then exit. Reads nothing; needs only `MEMORY_API_URL` and `WORKSPACE_ID` |
+| `CRAWL_MAX_PAGES` | no | Most pages the crawler requests (default `500`). Reaching it with pages still queued fails the run with nothing sent (a truncated listing would make memory forget the rest); a site of exactly that size succeeds |
+| `MEMORY_SOURCE` | no | The `source` name (default `intranet`) |
+| `WAIT_EMBEDDED_TIMEOUT` | no | How long to wait for embeddings after a sync (default `10m`; `0` skips the wait) |
 | `MEMORY_TOKEN_PATH` | no | File holding the bearer token |
 
-Blob access is keyless. With `AZURE_FEDERATED_TOKEN_FILE` set (the AKS workload
-identity webhook injects it with `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and
-`AZURE_AUTHORITY_HOST`) the connector uses the workload identity credential;
-otherwise the default Azure credential chain (for example `az login`). The
-identity needs `Storage Blob Data Reader` on the container. There is no
-account-key, SAS or connection-string path.
-
 ```bash
-go run .
+CRAWL_START_URL=http://localhost:8080/docs/ go run .
 ```
 
-The connector lists the whole container before it posts anything. A credential
-or list failure fails the run with nothing sent, so it can never send an empty
-manifest that would forget documents still in the container. A single blob that
-can't be read is skipped with a warning but kept in the manifest, so memory-api
-keeps the copy it already holds. An empty listing is a valid manifest, so a container that is genuinely empty
-makes memory forget every document it held. `modified_at` is the blob's Last-Modified,
-which moves only when the blob is edited, so re-runs skip unchanged documents.
+### The crawler
+
+Breadth-first from `CRAWL_START_URL`, one request at a time. It follows
+`<a href>` links on the same scheme and host whose path is under the start
+URL's path, drops fragments and queries, and never fetches a URL twice. A path
+ending `/` is an index: followed, not stored. Anything else is a document,
+keyed by its URL, with `Content-Type` and `Last-Modified` from the response.
+
+An HTML page becomes Markdown: the content root is the first `<main>`, else
+`<article>`, else `<body>`; `nav`, `header`, `footer`, `aside`, `script`,
+`style` and `form` are removed. The title is the first `<h1>`, else `<title>`,
+else the last path segment. The content hash covers the title and the text.
+
+### Never forget on a partial listing
+
+The adapter lists the whole source before it posts anything. A failure of the
+listing itself (start URL unreachable or non-2xx, an index page that fails,
+an unreadable directory) fails the run with nothing sent, so a partial manifest
+can never make memory-api forget documents the source still holds. A single
+document that can't be fetched or extracted is skipped with a warning but stays
+in the manifest, so memory keeps the copy it has. A failed document page does not have its onward links followed that run, so
+pages reachable only through it would be forgotten; the demo intranet links every
+document from its indexes. An index page that fails (other than 404) aborts the
+run for the same reason. Reaching `CRAWL_MAX_PAGES` with pages still queued also
+aborts it. Redirects out of the crawl scope (scheme, host or path prefix, matched
+on a segment boundary) are refused and the page counts as failed. A linked page that returns
+404 is gone: it is left out of the manifest and memory forgets it. An empty
+listing is a valid manifest, so a source that is genuinely empty makes memory
+forget everything it held.
+
+### Waiting until it is searchable
+
+Ingest does not wait for vectors, so a finished sync is not yet searchable.
+After a successful sync the adapter posts an empty batch (no documents, no
+manifest) every 5 seconds; memory-api answers with `embedding_backlog` and
+changes nothing. It logs the backlog and exits 0 when it reaches 0, or fails
+with `embedding backlog <n> after <timeout>`. The wait applies to the crawler
+and `SOURCE_DIR`, never to `FORGET_SOURCE`.
 
 To forget a source (for example after renaming `MEMORY_SOURCE`):
 
@@ -134,60 +173,61 @@ To forget a source (for example after renaming `MEMORY_SOURCE`):
 FORGET_SOURCE=old-source go run .
 ```
 
-It accepts `.txt`, `.md`, `.markdown`, `.csv`, `.json`, `.yaml`, `.yml` and
-`.log` files up to 16 MiB. A batch that hits a network error, a 429 or a 5xx is
-retried twice with backoff; any other error fails the run at once with
-memory-api's message. The run ends with one JSON log line:
+`SOURCE_DIR` accepts `.txt`, `.md`, `.markdown`, `.csv`, `.json`, `.yaml`,
+`.yml` and `.log` files up to 16 MiB; the crawler caps a page at the same size.
+A batch that hits a network error, a 429 or a 5xx is retried twice with
+backoff; any other error fails the run at once with memory-api's message. The
+sync ends with one JSON log line:
 
 ```json
-{"level":"INFO","msg":"sync complete","container":"https://acct.blob.core.windows.net/wrenmoor-energy-documents","documents":5,"accepted":5,"skipped":0,"forgotten":0,"embedding_backlog":31}
+{"level":"INFO","msg":"sync complete","site":"http://intranet.wrenmoor-energy.svc:8080","documents":5,"accepted":5,"skipped":0,"forgotten":0,"embedding_backlog":31}
 ```
 
 `documents` counts what the source listed; a gap between it and
-`accepted` + `skipped` is files the connector skipped (wrong type, too large,
-unreadable), each logged as `skip blob` or `skip file`.
+`accepted` + `skipped` is documents the adapter skipped, each logged as
+`skip document`.
 
 ## How the demo runs it
 
-`charts/omnia-demo` with `memory.enabled` (Larkmere Mutual and Wrenmoor Energy):
-
-1. `make memory` (`deploy/azure/memory.sh`) creates a private Blob
-   container, `<tenant>-documents`, in the storage account named by
-   `azure.memory.storageAccount` in `deploy/site.yaml`, and uploads the
-   tenant's `memory-documents/<tenant>/` into it: only files whose MD5 differs,
-   and it deletes blobs with no file behind them. It grants the tenant's
-   managed identity `Storage Blob Data Reader` on that one container. The
-   container stands in for the customer's own document store.
-2. `templates/ingest.yaml` renders a ServiceAccount and a CronJob, both named
-   `memory-ingest`, that run this connector hourly (`memory.schedule`) as the
-   tenant's workload identity, reading the container keylessly and posting to
-   the tenant's memory-api. An upgrade never runs it. `make memory`
-   starts a run (`kubectl create job --from=cronjob/memory-ingest`) when the
-   documents changed or the CronJob has never run; right after a new grant it
-   waits instead, because the grant takes a few minutes to apply: run it again.
-3. The agents recall those documents as institutional memory.
-
-An empty container after a successful listing forgets every document of the
-source. That is the design: the manifest is the truth about what the source
-holds. `make memory` therefore refuses to seed from an empty documents
-directory. A failed listing or credential error sends nothing.
+`charts/omnia-demo` with memory enabled renders a ServiceAccount and a CronJob
+that run this adapter against the company intranet, `http://intranet.<namespace>.svc:8080/docs/`,
+and post to the tenant's memory-api. The intranet is a stand-in for the
+customer's real document site (see [docs/stand-ins.md](../docs/stand-ins.md));
+the agents then recall those documents as institutional memory.
 
 ## Writing your own
 
 The Omnia docs walk through the same pattern in
 [Write an S3 memory populator](https://omnia.altairalabs.ai/how-to/memory/write-an-s3-populator/).
-In short: copy the package and replace the source side ([`blob.go`](blob.go)):
+Replace one stage and plug it into `main`.
 
-- `syncBlob` lists the source, then calls `readBlob` for each item. For
-  SharePoint that is a Graph drive listing; for Confluence, a CQL search.
-- Each item becomes a `document`: title, a stable `url`, plain text and a hash
-  of the content.
+**A Source** (SharePoint, S3). Implement `Site()` (a stable prefix for the
+`site` field) and `Fetch`. Return one `Fetched` per item with a stable `URL`
+(the document's identity), `ContentType`, `Body` and `ModifiedAt`. Return an
+error only when the listing itself failed. Set `Fetched.Err` for an item you
+could not read, so it stays in the manifest. For SharePoint, `Fetch` is a Graph
+drive listing; for S3, a `ListObjectsV2` plus `GetObject`, using the object
+key's URL as `URL`. Then add a case to the `switch` in `main`:
+
+```go
+case cfg.s3Bucket != "":
+    src = s3Source{bucket: cfg.s3Bucket}
+```
+
+**An Extractor** (PDF). Implement `Extract(Fetched) (title, text, err)` and
+register it by media type:
+
+```go
+ex = byType{"application/pdf": pdfExtractor{}, "text/html": htmlExtractor{}, "": passthrough{}}
+```
+
+An extraction error skips that document and keeps it in the manifest.
 
 Keep `post` and the batch shape as they are. Then add what a real source
-needs: MIME-aware extraction (PDF, DOCX, HTML), a durable cursor so a large
-source isn't relisted from scratch, bounded concurrency, metrics, and a
-dead-letter path for items that won't extract. Don't write to the memory
-database directly: the batch-ingest contract is the versioned interface.
+needs: a durable cursor so a large source isn't relisted from scratch, bounded
+concurrency, metrics, and a dead-letter path for items that won't extract.
+Don't write to the memory database directly: the batch-ingest contract is the
+versioned interface.
 
 Institutional ingestion requires an Omnia Enterprise deployment with the
 institutional ingest endpoint enabled. This repository contains no Enterprise
