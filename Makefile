@@ -273,7 +273,7 @@ builder:
 #   make smoke SMOKE_ARGS=incident-agent  just one
 DASHBOARD_HOST ?= $(or $(shell yq e '.dashboardHost | select(. != null)' $(SITE) 2>/dev/null),$(error dashboardHost not found in $(SITE)))
 SMOKE_ARGS     ?=
-.PHONY: smoke smoke-login smoke-deps arena-incident
+.PHONY: smoke smoke-login smoke-deps arena-incident record record-test
 
 smoke-deps:
 	@test -d smoke/node_modules || npm --prefix smoke ci
@@ -283,6 +283,15 @@ smoke-login: smoke-deps
 
 smoke: smoke-deps
 	@cd smoke && SMOKE_BASE_URL=https://$(DASHBOARD_HOST) KUBE_CONTEXT=$(KUBE_CONTEXT) npx playwright test $(SMOKE_ARGS)
+
+# Record the operator-demo clips (smoke/clips/*.clip.mjs) to out/record/<id>/.
+#   make record                 every clip
+#   make record CLIP=C1         just one
+record: smoke-deps
+	@cd smoke && SMOKE_BASE_URL=https://$(DASHBOARD_HOST) KUBE_CONTEXT=$(KUBE_CONTEXT) npx playwright test -c record.config.mjs $(if $(CLIP),--grep "^$(CLIP) ",)
+
+record-test:
+	@node --test "smoke/lib/record/*.test.mjs"
 
 # The incident agent's kit against the real ops stub, a fresh stub per run.
 # REPEAT runs each scenario that many times; any failure fails. Needs

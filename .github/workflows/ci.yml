@@ -52,3 +52,12 @@ jobs:
       - run: make lint SITE=deploy/azure/testdata/site-full.yaml
       - run: helm lint charts/omnia-workspace --set name=larkmere-mutual --set postgres.password.externalSecret.store=azure-kv
       - run: helm template workspace-larkmere-mutual charts/omnia-workspace --namespace omnia --set name=larkmere-mutual --set postgres.password.secretRef.name=omnia-db-admin --set postgres.password.secretRef.key=PGPASSWORD >/dev/null
+
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test "smoke/lib/record/*.test.mjs"
