@@ -1,0 +1,18 @@
+:root {
+  /* Halvern Partners: navy and brass on paper. */
+  --halvern-navy: #1F2A44;
+  --halvern-brass: #B08D57;
+  --halvern-paper: #F7F5F0;
+
+  /* Halvern Cloud (the infrastructure arm): same navy and paper, teal in place of brass. */
+  --cloud-navy: var(--halvern-navy);
+  --cloud-teal: #2BB3A6;
+  --cloud-paper: var(--halvern-paper);
+
+  --text-primary: var(--halvern-navy);
+  --text-inverse: var(--halvern-paper);
+  --surface-page: var(--halvern-paper);
+  --surface-inverse: var(--halvern-navy);
+  --accent: var(--halvern-brass);
+  --accent-cloud: var(--cloud-teal);
+}

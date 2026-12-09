@@ -64,7 +64,7 @@ func TestEveryBrandServesItsPagesAndTheSharedScripts(t *testing.T) {
 
 func TestBrandsDoNotLeakIntoEachOther(t *testing.T) {
 	srv := serve(t, "wrenmoor-energy", "http://127.0.0.1:1", "")
-	if resp, _ := get(t, srv.URL+"/assets/logo-mark.svg"); resp.StatusCode != http.StatusNotFound {
+	if resp, _ := get(t, srv.URL+"/assets/logo-mark-mint.svg"); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("Larkmere's logo served under Wrenmoor: status %d", resp.StatusCode)
 	}
 }
