@@ -61,3 +61,4 @@ jobs:
         with:
           node-version: 24
       - run: node --test "smoke/lib/record/*.test.mjs"
+      - run: node --test smoke/compose.test.mjs
