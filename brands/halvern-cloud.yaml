@@ -1,0 +1,21 @@
+# The install brand for Halvern Cloud, the fictional cloud arm of Halvern
+# Partners. It white-labels the whole Omnia install (sign-in page, console,
+# favicon), so it is opt-in: set installBrand in site.yaml to use it.
+# The file's root is dashboard.branding, merged into the generated values
+# (under omnia.valuesRoot, if set) by `make omnia-values`.
+dashboard:
+  branding:
+    productName: "Halvern Cloud"
+    logoLightUrl: "https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/halvern-cloud-mark.svg"
+    logoDarkUrl: "https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/halvern-cloud-mark-inverse.svg"
+    logoWordmarkLightUrl: "https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/halvern-cloud-lockup.svg"
+    logoWordmarkDarkUrl: "https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/halvern-cloud-lockup-inverse.svg"
+    faviconUrl: "https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/halvern-cloud-favicon.svg"
+    colors:
+      primary: "#1F2A44"
+      accent: "#2BB3A6"
+      sidebar: "#1F2A44"
+      sidebarForeground: "#F7F5F0"
+      sidebarPrimary: "#2BB3A6"
+    links:
+      sales: ""

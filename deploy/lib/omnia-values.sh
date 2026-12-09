@@ -25,6 +25,7 @@ gw_ns="$(site_req gateway.namespace)"
 gw_section="$(site_req gateway.sectionName)"
 dashboard="$(site_req dashboardHost)"
 root="$(site_get omnia.valuesRoot)"
+brand="$(site_get installBrand)"
 
 # The identity providers whose tokens the operator accepts as a user's proof.
 # Each is a stand-in edge in this repo (docs/stand-ins.md): it signs the token
@@ -50,6 +51,16 @@ for iss in "${issuers[@]}"; do
   export ISS="$iss"
   doc="$(printf '%s\n' "$doc" | yq e '.operator.delegationAPI.trustedIssuers += [strenv(ISS) + "=" + strenv(ISS) + "/.well-known/jwks.json"]' -)"
 done
+# Optional install brand: a repo-relative values fragment (brands/*.yaml) merged
+# in before the umbrella nesting, so valuesRoot applies to it too.
+if [ -n "$brand" ]; then
+  brand_file="$here/../../$brand"
+  if [ ! -f "$brand_file" ]; then
+    echo "site.yaml: installBrand $brand does not exist" >&2
+    exit 1
+  fi
+  doc="$(printf '%s\n' "$doc" | yq ea '. as $item ireduce ({}; . * $item)' - "$brand_file")"
+fi
 if [ -n "$root" ]; then
   export ROOT="$root"
   doc="$(printf '%s\n' "$doc" | yq e '. as $d | {} | .[strenv(ROOT)] = $d' -)"
