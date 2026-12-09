@@ -6,9 +6,11 @@
 // Reads out/record/<id>/{video.webm,marks.json}, writes out/cuts/<name>.mp4.
 // Env overrides: RECORD_DIR (clip input dir), CUTS_OUT (output dir).
 // The manifest is read with `yq -o=json`; ffmpeg/ffprobe must be on PATH.
-// The badge text needs ffmpeg built with drawtext; without it the speed-up
-// still happens but the badge is omitted (a warning is printed).
+// The badge is drawn with ffmpeg's drawtext when built in; otherwise a PNG pill
+// is rendered with rsvg-convert and overlaid. With neither, the speed-up still
+// happens but the badge is omitted (a warning is printed).
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -36,26 +38,36 @@ export function segments(durationMs, spans, speed) {
 const sec = (ms) => (ms / 1000).toFixed(3);
 
 // clips: { [id]: { video, durationMs, spans } }. One ffmpeg invocation.
-export function ffmpegArgs(cut, clips, { drawtext = false, outDir = path.join(root, "out/cuts") } = {}) {
+// badge: "drawtext" (ffmpeg text filter), "overlay" (a PNG per badge text, from
+// badgeImages { text: pngPath }, looped as an extra input) or "none".
+export function ffmpegArgs(cut, clips, { badge = "none", badgeImages = {}, outDir = path.join(root, "out/cuts") } = {}) {
   const inputs = [];
+  const badgeInputs = [];
   const chains = [];
   const labels = [];
   cut.clips.forEach((id, i) => {
     const c = clips[id];
     inputs.push("-i", c.video);
     for (const seg of segments(c.durationMs, c.spans, cut.speed)) {
-      const label = `v${labels.length}`;
-      let f = `[${i}:v]trim=start=${sec(seg.fromMs)}:end=${sec(seg.toMs)},setpts=(PTS-STARTPTS)/${seg.speed},scale=1440:900,fps=30`;
-      if (seg.badge && drawtext) {
-        f += `,drawtext=text='${seg.badge}':fontcolor=white:fontsize=36:box=1:boxcolor=black@0.6:boxborderw=12:x=w-tw-40:y=40`;
+      const n = labels.length;
+      const label = `v${n}`;
+      const f = `[${i}:v]trim=start=${sec(seg.fromMs)}:end=${sec(seg.toMs)},setpts=(PTS-STARTPTS)/${seg.speed},scale=1440:900,fps=30`;
+      if (seg.badge && badge === "drawtext") {
+        chains.push(`${f},drawtext=text='${seg.badge}':fontcolor=white:fontsize=36:box=1:boxcolor=black@0.6:boxborderw=12:x=w-tw-40:y=40[${label}]`);
+      } else if (seg.badge && badge === "overlay") {
+        // an input feeds one filter, so each badged segment gets its own looped PNG
+        const idx = cut.clips.length + badgeInputs.length / 6;
+        badgeInputs.push("-loop", "1", "-framerate", "30", "-i", badgeImages[seg.badge]);
+        chains.push(`${f}[s${n}];[s${n}][${idx}:v]overlay=W-w-24:24:shortest=1[${label}]`);
+      } else {
+        chains.push(`${f}[${label}]`);
       }
-      chains.push(`${f}[${label}]`);
       labels.push(label);
     }
   });
   const graph = `${chains.join(";")};${labels.map((l) => `[${l}]`).join("")}concat=n=${labels.length}:v=1:a=0[out]`;
   return [
-    "-y", ...inputs,
+    "-y", ...inputs, ...badgeInputs,
     "-filter_complex", graph,
     "-map", "[out]", "-an",
     "-c:v", "libx264", "-pix_fmt", "yuv420p",
@@ -84,10 +96,24 @@ function main(manifest) {
     clips[id] = { video, durationMs: Math.round(parseFloat(dur) * 1000), spans };
   }
   const filters = spawnSync("ffmpeg", ["-hide_banner", "-filters"], { encoding: "utf8" }).stdout ?? "";
-  const drawtext = /\bdrawtext\b/.test(filters);
-  if (!drawtext) console.warn("compose: ffmpeg lacks drawtext; sped-up spans will not carry a badge");
+  const hasRsvg = spawnSync("rsvg-convert", ["--version"]).status === 0;
+  const badge = /\bdrawtext\b/.test(filters) ? "drawtext" : hasRsvg ? "overlay" : "none";
+  if (badge === "none") console.warn("compose: neither ffmpeg drawtext nor rsvg-convert is available; sped-up spans will not carry a badge");
   fs.mkdirSync(outDir, { recursive: true });
-  const args = ffmpegArgs(cut, clips, { drawtext, outDir });
+  const badgeImages = {};
+  if (badge === "overlay") {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "compose-badges-"));
+    for (const c of Object.values(clips)) {
+      for (const seg of segments(c.durationMs, c.spans, cut.speed)) {
+        if (!seg.badge || badgeImages[seg.badge]) continue;
+        const png = path.join(tmp, `badge${Object.keys(badgeImages).length}.png`);
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="56"><rect width="220" height="56" rx="28" fill="#111" fill-opacity="0.8"/><text x="110" y="37" font-family="Helvetica, Arial, sans-serif" font-size="26" fill="#fff" text-anchor="middle">${seg.badge}</text></svg>`;
+        execFileSync("rsvg-convert", ["-o", png], { input: svg });
+        badgeImages[seg.badge] = png;
+      }
+    }
+  }
+  const args = ffmpegArgs(cut, clips, { badge, badgeImages, outDir });
   console.log(["ffmpeg", ...args].join(" "));
   const r = spawnSync("ffmpeg", args, { stdio: "inherit" });
   process.exit(r.status ?? 1);

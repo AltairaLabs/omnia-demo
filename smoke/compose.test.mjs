@@ -52,6 +52,20 @@ test("ffmpegArgs adds a badge drawtext only when asked", () => {
   const clips = { B: { video: "v.webm", durationMs: 3000, spans: [{ startMs: 1000, endMs: 2000, realMinutes: 4 }] } };
   const plain = ffmpegArgs(cut, clips).join(" ");
   assert.doesNotMatch(plain, /drawtext/);
-  const withText = ffmpegArgs(cut, clips, { drawtext: true }).join(" ");
+  const withText = ffmpegArgs(cut, clips, { badge: "drawtext" }).join(" ");
   assert.match(withText, /drawtext=text='≈ 4 min'/);
+});
+
+test("overlay badge adds a looped png input and overlays it on the span segment only", () => {
+  const cut = { name: "d", clips: ["B"], speed: 20 };
+  const clips = { B: { video: "v.webm", durationMs: 3000, spans: [{ startMs: 1000, endMs: 2000, realMinutes: 4 }] } };
+  const args = ffmpegArgs(cut, clips, { badge: "overlay", badgeImages: { "≈ 4 min": "/t/b4.png" } });
+  const s = args.join(" ");
+  assert.match(s, /-loop 1 -framerate 30 -i \/t\/b4\.png/);
+  assert.equal(args.filter((a) => a === "-i").length, 2);
+  const graph = args[args.indexOf("-filter_complex") + 1];
+  assert.equal(graph.match(/overlay=/g).length, 1);
+  // clip is input 0, the badge png input 1; only the sped-up segment is overlaid
+  assert.match(graph, /\[0:v\]trim=start=1\.000:end=2\.000[^;]*\[s\d+\];\[s\d+\]\[1:v\]overlay=W-w-24:24:shortest=1\[v\d+\]/);
+  assert.doesNotMatch(s, /drawtext/);
 });
