@@ -888,3 +888,13 @@ spec:
     database:
       secretRef:
         name: omnia-postgres-privacy
+  branding:
+    colors:
+      accent: '#B08D57'
+      primary: '#1F2A44'
+    faviconUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/favicon.svg
+    logoDarkUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/logo-mark-inverse.svg
+    logoLightUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/logo-mark.svg
+    logoWordmarkDarkUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/logo-lockup-inverse.svg
+    logoWordmarkLightUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/logo-lockup.svg
+    productName: Halvern Partners

@@ -43,6 +43,8 @@ workspace:
   storage: {}
   privacy: {}
   costControls: {}
+  # White-label brand (spec.branding); see the Omnia how-to "Brand a workspace".
+  branding: {}
   # Workspace cloud identities (Omnia #4052, #4460): the Workspace declares the
   # identity `name` (azure: its tenant and client ids) and makes it the default,
   # and the operator mints its token for every agent (those made at run time,
