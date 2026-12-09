@@ -2,6 +2,7 @@ package azure
 
 import (
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -407,6 +408,52 @@ export SITE="$d/site.yaml"; bash ../lib/site-values.sh larkmere-mutual`, nil, ni
 	r := mustTemplate(t, voiceRoles("models.realtime.model=", "models.long.model=")...)
 	if strings.Contains(r, "voice-") || strings.Contains(r, "llm-long") {
 		t.Errorf("roles without a model rendered Providers:\n%s", r)
+	}
+}
+
+// Halvern's workspace gets the public templates repo as an ArenaTemplateSource,
+// so Arena's "From template" gallery lists its templates. No other tenant has
+// one: a source is visible only in its own workspace.
+func TestArenaTemplateSourceHalvernOnly(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tenant := range demoTenants {
+		out := lintRender(t, root, tenant)
+		n := strings.Count(out, "kind: ArenaTemplateSource")
+		if tenant != "halvern-partners" {
+			if n != 0 {
+				t.Errorf("%s renders %d ArenaTemplateSource, want none", tenant, n)
+			}
+			continue
+		}
+		if n != 1 {
+			t.Fatalf("halvern-partners renders %d ArenaTemplateSource, want 1", n)
+		}
+		for _, d := range strings.Split(out, "\n---\n") {
+			if !strings.Contains(d, "kind: ArenaTemplateSource") {
+				continue
+			}
+			for _, want := range []string{
+				"name: promptkit-templates",
+				"namespace: halvern-partners",
+				"type: git",
+				"url: https://github.com/AltairaLabs/promptkit-templates.git",
+				"ref:\n      branch: main",
+				`templatesPath: ""`,
+				"syncInterval: 1h",
+				"timeout: 2m",
+				"featured:\n    - iot-maintenance-demo",
+			} {
+				if !strings.Contains(d, want) {
+					t.Errorf("ArenaTemplateSource lacks %q:\n%s", want, d)
+				}
+			}
+			if strings.Contains(d, "trust") {
+				t.Errorf("trust needs the curate verb, must not be set:\n%s", d)
+			}
+		}
 	}
 }
 
