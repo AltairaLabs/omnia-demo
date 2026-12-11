@@ -38,7 +38,7 @@ clip(
     const functions = page.getByRole("link", { name: "Functions", exact: true });
     await glide(functions);
     await functions.click();
-    const card = page.getByText("research", { exact: true }).first();
+    const card = page.getByRole("link", { name: /^research\b/ }).first();
     await expect(card).toBeVisible({ timeout: 30_000 });
     await glide(card);
     await card.click();

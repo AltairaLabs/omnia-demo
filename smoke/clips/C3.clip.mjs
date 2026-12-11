@@ -29,15 +29,19 @@ clip(
     await topology.click();
     await expect(page.getByRole("heading", { name: "Topology", exact: true })).toBeVisible({ timeout: 30_000 });
     await highlight(logo, 2000);
-    // Graph node labels only this workspace has.
-    for (const label of ["pii-chat", "larkmere-claims-desk"]) {
-      const node = page.getByText(label, { exact: true }).first();
-      await expect(node).toBeVisible({ timeout: 30_000 });
-    }
+    // Filter to the agents: the full graph is too small to read, the three
+    // agent nodes are not. Fit the view so the labels are legible.
     const filter = page.getByRole("button", { name: /^Agent\s*3$/i });
-    await expect(filter).toBeVisible();
+    await expect(filter).toBeVisible({ timeout: 30_000 });
     await glide(filter);
-    await highlight(filter, 2500);
+    await filter.click();
+    const fit = page.getByRole("button", { name: "Fit View" });
+    await glide(fit);
+    await fit.click();
+    const node = page.getByText("pii-chat", { exact: true }).first();
+    await expect(node).toBeVisible({ timeout: 30_000 });
+    await glide(node);
+    await highlight(node, 2500);
 
     // Workspace Settings: the install brand takes over.
     const gear = page.getByTestId("workspace-settings-gear");

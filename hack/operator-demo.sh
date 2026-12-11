@@ -83,6 +83,7 @@ case "$mode" in
     echo "==> larkmere-mutual: flood-claims page not published"
     echo "==> halvern-partners: no build-loop take"
     echo "==> halvern-research: daily budget exceeded, research-run left running so the budget gate skips its fires"
+    echo "!!! research-run is LIVE and keeps spending up to the daily budget each day until you run: make KUBE_CONTEXT=$KUBE_CONTEXT operator-demo-reset"
     ;;
   reset)
     mk research-stop

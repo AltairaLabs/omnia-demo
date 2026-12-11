@@ -52,6 +52,11 @@ func TestOperatorDemoPrepOrder(t *testing.T) {
 		`kubectl --context ctx-a get workspace halvern-research -o jsonpath={.status.conditions[?(@.type=="WithinBudget")].reason}`,
 		"left running so the budget gate skips its fires",
 	})
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	last := lines[len(lines)-1]
+	if !strings.Contains(last, "research-run is LIVE") || !strings.Contains(last, "daily budget") || !strings.Contains(last, "make KUBE_CONTEXT=ctx-a operator-demo-reset") {
+		t.Errorf("prep's last line must warn that research-run is live until reset: %q", last)
+	}
 	if strings.Contains(out, "research-stop") {
 		t.Errorf("prep must leave research-run unsuspended: %q", out)
 	}

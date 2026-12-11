@@ -227,7 +227,7 @@ research-stop:
 #   make operator-demo-prep    ## the state the operator clips start from
 #   make operator-demo-reset   ## back to the standing demo state
 .PHONY: operator-demo-prep operator-demo-reset
-operator-demo-prep: ## Put the install in the state the operator clips start from
+operator-demo-prep: ## Put the install in the state the operator clips start from. LEAVES research-run LIVE (spends up to the daily budget each day) until operator-demo-reset
 	@KUBE_CONTEXT=$(KUBE_CONTEXT) hack/operator-demo.sh prep
 
 operator-demo-reset: ## Return the install to the standing demo state
