@@ -1,5 +1,7 @@
 // C1 switch brands: Larkmere -> Wrenmoor -> Halvern Partners with the header
 // workspace switcher; each re-skins. Stays off install-level paths.
+// Each workspace's productName is its display name, and the sidebar logo's alt
+// is the productName, so the logo assertion proves the workspace brand applied.
 import { expect } from "@playwright/test";
 import { clip } from "../lib/record/clip.mjs";
 
@@ -20,8 +22,9 @@ clip("C1", "Switch brands", async ({ page, highlight, glide }) => {
     await expect(item).toBeVisible();
     await glide(item);
     await item.click();
-    await expect(switcher).toHaveAccessibleName(re, { timeout: 30_000 });
-    await page.waitForLoadState("networkidle").catch(() => {});
-    await highlight(switcher, 2500);
+    const logo = page.getByRole("img", { name, exact: true });
+    await expect(logo).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("img")).toHaveCount(1);
+    await highlight(logo, 2500);
   }
 });
