@@ -140,6 +140,12 @@ gateway:
 # Host the Omnia dashboard is served on; the catalogue is served beside it.
 dashboardHost: dashboard.demo.example.com
 
+# Optional, opt-in: a repo-relative values fragment (root dashboard.branding)
+# that `make omnia-values` merges into out/omnia-values.yaml. It white-labels the
+# whole install, so it changes the sign-in page for everyone on it. Leave it
+# out for Omnia's own look.
+# installBrand: brands/halvern-cloud.yaml
+
 omnia:
   # Namespace Omnia is installed in.
   namespace: omnia

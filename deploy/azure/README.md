@@ -97,6 +97,14 @@ running session-api, memory-api and privacy-api pods don't pick up
    so it comes after it; the DNS records and the key are not needed for the
    helm install. It is safe to run again.
 
+### Install brand
+
+Optional. Set `installBrand: brands/halvern-cloud.yaml` in `site.yaml`, run
+`make omnia-values`, then the install's `make install`. The brand is merged
+into `out/omnia-values.yaml` (under `valuesRoot`) and white-labels the whole
+install: it changes the sign-in page for everyone on it. Leave it unset for
+Omnia's own look.
+
 ## Secrets and accounts you create
 
 The scripts make no account on a vendor's side. These you bring before the

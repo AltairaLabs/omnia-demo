@@ -5,6 +5,18 @@
 workspace:
   displayName: Halvern Partners
   description: Legaltech systems integrator. Builds, evaluates and hands over legal agents for law firms and in-house legal teams.
+  # White-label brand for this Workspace (spec.branding), which replaces the
+  # install's dashboard brand for its members. Logos replace as a set.
+  branding:
+    productName: Halvern Partners
+    logoLightUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/logo-mark.svg
+    logoDarkUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/logo-mark-inverse.svg
+    logoWordmarkLightUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/logo-lockup.svg
+    logoWordmarkDarkUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/logo-lockup-inverse.svg
+    faviconUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/favicon.svg
+    colors:
+      primary: "#1F2A44"
+      accent: "#B08D57"
   # Isolation stops this namespace's egress to other tenants. The catalogue
   # (below) proxies to a site in each of these three, on the site's port, or
   # as HBONE on 15008 to their waypoints. Each of them admits only the
@@ -39,6 +51,21 @@ workspace:
             protocol: TCP
           - port: 15008
             protocol: TCP
+
+# Halvern's template gallery: Arena's "New project > From template" lists the
+# public promptkit-templates repo. Omnia builds from fc902369a make a
+# `community-templates` source themselves and skip any with the same URL; this
+# name keeps ours from clashing after an upgrade. A source shows only in its
+# own workspace.
+arenaTemplateSources:
+  - name: promptkit-templates
+    url: https://github.com/AltairaLabs/promptkit-templates.git
+    ref: { branch: main }
+    # The repo's index.yaml and template directories sit at its root.
+    templatesPath: ""
+    syncInterval: 1h
+    timeout: 2m
+    featured: [iot-maintenance-demo]
 
 # The public website, the Practice Desk and the design-system reference.
 halvernSite: { enabled: true }

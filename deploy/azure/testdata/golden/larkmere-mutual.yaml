@@ -4427,3 +4427,13 @@ spec:
               - https://larkmere.demo.example.com
             clientIDClaim: client_id
             scopeClaim: scope
+  branding:
+    colors:
+      accent: '#29C68F'
+      primary: '#0A2119'
+    faviconUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/larkmere-mutual/assets/logo-mark.svg
+    logoDarkUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/larkmere-mutual/assets/logo-mark-mint.svg
+    logoLightUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/larkmere-mutual/assets/logo-mark.svg
+    logoWordmarkDarkUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/larkmere-mutual/assets/logo-lockup-inverse.svg
+    logoWordmarkLightUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/larkmere-mutual/assets/logo-lockup.svg
+    productName: Larkmere Mutual

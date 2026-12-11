@@ -259,6 +259,10 @@ spec:
   costControls:
     {{- toYaml . | nindent 4 }}
   {{- end }}
+  {{- with .Values.workspace.branding }}
+  branding:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 {{- if and .Values.workspace.runtimeServiceAccount.name .Values.workspace.runtimeServiceAccount.create }}
 ---
 apiVersion: v1

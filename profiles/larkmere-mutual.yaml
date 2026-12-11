@@ -3,6 +3,18 @@
 workspace:
   displayName: Larkmere Mutual
   description: Mutual insurer and lender. Mortgage underwriting, claims triage and member card support.
+  # White-label brand for this Workspace (spec.branding), which replaces the
+  # install's dashboard brand for its members. Logos replace as a set.
+  branding:
+    productName: Larkmere Mutual
+    logoLightUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/larkmere-mutual/assets/logo-mark.svg
+    logoDarkUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/larkmere-mutual/assets/logo-mark-mint.svg
+    logoWordmarkLightUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/larkmere-mutual/assets/logo-lockup.svg
+    logoWordmarkDarkUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/larkmere-mutual/assets/logo-lockup-inverse.svg
+    faviconUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/larkmere-mutual/assets/logo-mark.svg
+    colors:
+      primary: "#0A2119"
+      accent: "#29C68F"
   # Isolation admits the Halvern catalogue (halvern-partners.yaml,
   # catalogue.proxies), which serves this tenant's site behind the dashboard
   # sign-in: that pod, from that namespace, on the site's port and on HBONE.

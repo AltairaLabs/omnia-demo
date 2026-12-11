@@ -219,6 +219,20 @@ research-stop:
 	@$(KUBECTL) -n $(RESEARCH_NS) patch scheduledfunction research-run --type merge -p '{"spec":{"suspend":true}}' >/dev/null; \
 	echo "==> research-run suspended"
 
+# The platform-operator demo's clips (docs/superpowers/specs/2026-12-09-operator-demo-design.md).
+# prep puts the install in the state they start from (canary reset, flood-claims
+# page removed, build-loop take deleted, Halvern research over its daily budget);
+# reset returns the standing state. DRY_RUN=1 prints every command.
+#
+#   make operator-demo-prep    ## the state the operator clips start from
+#   make operator-demo-reset   ## back to the standing demo state
+.PHONY: operator-demo-prep operator-demo-reset
+operator-demo-prep: ## Put the install in the state the operator clips start from. LEAVES research-run LIVE (spends up to the daily budget each day) until operator-demo-reset
+	@KUBE_CONTEXT=$(KUBE_CONTEXT) hack/operator-demo.sh prep
+
+operator-demo-reset: ## Return the install to the standing demo state
+	@KUBE_CONTEXT=$(KUBE_CONTEXT) hack/operator-demo.sh reset
+
 # Build, test and ship an agent (demo 12): put Halvern back as it was before a
 # take. Deletes the take's project (hosted, id contract-triage-<8 chars>, so
 # not the contract-triage-dryrun or -seed fallbacks), everything Omnia made

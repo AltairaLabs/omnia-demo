@@ -106,6 +106,33 @@ func TestOmniaValuesTLSHosts(t *testing.T) {
 	}
 }
 
+func TestOmniaValuesInstallBrand(t *testing.T) {
+	_, doc := omniaValuesRun(t, "site-omnia-brand.yaml")
+	if got := yqRead(t, doc, ".omnia.dashboard.branding.productName"); got != "Halvern Cloud" {
+		t.Errorf("productName: %s\n%s", got, doc)
+	}
+	if got := yqRead(t, doc, ".dashboard"); got != "null" {
+		t.Errorf("brand belongs under the umbrella root, got %s", got)
+	}
+	if got := yqRead(t, doc, ".omnia.operator.delegationAPI.trustedIssuers | length"); got != "4" {
+		t.Errorf("want 4 issuers, got %s", got)
+	}
+}
+
+func TestOmniaValuesNoInstallBrand(t *testing.T) {
+	_, doc := omniaValuesRun(t, "site-omnia-umbrella.yaml")
+	if got := yqRead(t, doc, ".omnia.dashboard"); got != "null" {
+		t.Errorf("no brand unless installBrand is set, got %s", got)
+	}
+}
+
+func TestOmniaValuesInstallBrandMissingFile(t *testing.T) {
+	_, out, err := scripttest.Run(t, `export SITE="$PWD/testdata/site-omnia-brand-missing.yaml"; export OUT="$(mktemp -d)/x.yaml"; bash ./omnia-values.sh`, nil, nil)
+	if err == nil || !strings.Contains(out, "brands/nope.yaml") {
+		t.Fatalf("want a failure naming the path, got %v %s", err, out)
+	}
+}
+
 func TestOmniaValuesMissingGatewayFails(t *testing.T) {
 	_, out, err := scripttest.Run(t, `export SITE="$PWD/testdata/site-min.yaml"; export OUT="$(mktemp -d)/x.yaml"; bash ./omnia-values.sh`, nil, nil)
 	if err == nil || !strings.Contains(out, "is required") {

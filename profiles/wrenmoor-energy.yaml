@@ -5,6 +5,18 @@
 workspace:
   displayName: Wrenmoor Energy
   description: Renewable wind and solar supplier. Customer assistant, on-call operations, field service and grid analytics.
+  # White-label brand for this Workspace (spec.branding), which replaces the
+  # install's dashboard brand for its members. Logos replace as a set.
+  branding:
+    productName: Wrenmoor Energy
+    logoLightUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/wrenmoor-energy/assets/logo-mark.svg
+    logoDarkUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/wrenmoor-energy/assets/logo-mark-inverse.svg
+    logoWordmarkLightUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/wrenmoor-energy/assets/logo-lockup.svg
+    logoWordmarkDarkUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/wrenmoor-energy/assets/logo-lockup-inverse.svg
+    faviconUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/wrenmoor-energy/assets/favicon.svg
+    colors:
+      primary: "#13543d"
+      accent: "#e8b45e"
   # Isolation admits the Halvern catalogue (halvern-partners.yaml,
   # catalogue.proxies), which serves this tenant's site behind the dashboard
   # sign-in: that pod, from that namespace, on the site's port and on HBONE.

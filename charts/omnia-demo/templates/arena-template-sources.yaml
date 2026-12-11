@@ -1,0 +1,28 @@
+{{- range .Values.arenaTemplateSources }}
+---
+# Arena template source: the gallery behind "New project > From template" in
+# this workspace. The arena-controller git-fetches the repo onto the workspace
+# content volume. Trust is left at its default (community): raising it needs the
+# curate verb. templatesPath is always rendered, quoted, because the CRD
+# defaults an absent field to "templates/" and an empty one means the repo root.
+apiVersion: omnia.altairalabs.ai/v1alpha1
+kind: ArenaTemplateSource
+metadata:
+  name: {{ .name }}
+  namespace: {{ $.Values.namespace }}
+  labels:
+    app.kubernetes.io/part-of: {{ $.Chart.Name }}
+spec:
+  type: git
+  git:
+    url: {{ .url }}
+    ref:
+      {{- toYaml .ref | nindent 6 }}
+  templatesPath: {{ .templatesPath | default "" | quote }}
+  syncInterval: {{ .syncInterval }}
+  timeout: {{ .timeout }}
+  {{- with .featured }}
+  featured:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}

@@ -447,9 +447,9 @@ data:
           </div></details></td></tr>
           <tr>
             <td class="name">Starter templates</td>
-            <td>Halvern's reusable templates (claims, field service, incident) in the template gallery.</td>
+            <td>Halvern's template gallery lists the public PromptKit templates, with the IoT maintenance demo first. Open Halvern Partners &rarr; Arena &rarr; New project &rarr; From template.</td>
             <td><span class="cap">Template sources</span></td>
-            <td class="status soon">Coming soon</td>
+            <td class="status live">Live</td>
           </tr>
           <tr>
             <td class="name">Legal agents for in-house teams</td>
@@ -658,7 +658,7 @@ spec:
     metadata:
       labels: { app.kubernetes.io/name: demo-catalogue }
       annotations:
-        checksum/content: 3dceec76dd1817047211cb784b54b6abdfdc8b15ba601b8a9d4d253e527627aa
+        checksum/content: 948cbb36de33dc352a48f8d253825467d389b0c09a2af8e7aaac362cb8d66380
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -748,6 +748,31 @@ spec:
             limits:
               cpu: "100m"
               memory: "64Mi"
+---
+# Source: omnia-demo/templates/arena-template-sources.yaml
+# Arena template source: the gallery behind "New project > From template" in
+# this workspace. The arena-controller git-fetches the repo onto the workspace
+# content volume. Trust is left at its default (community): raising it needs the
+# curate verb. templatesPath is always rendered, quoted, because the CRD
+# defaults an absent field to "templates/" and an empty one means the repo root.
+apiVersion: omnia.altairalabs.ai/v1alpha1
+kind: ArenaTemplateSource
+metadata:
+  name: promptkit-templates
+  namespace: halvern-partners
+  labels:
+    app.kubernetes.io/part-of: omnia-demo
+spec:
+  type: git
+  git:
+    url: https://github.com/AltairaLabs/promptkit-templates.git
+    ref:
+      branch: main
+  templatesPath: ""
+  syncInterval: 1h
+  timeout: 2m
+  featured:
+    - iot-maintenance-demo
 ---
 # Source: omnia-demo/templates/catalogue.yaml
 # More specific than the dashboard's own "/" route on the same host, so this
@@ -888,3 +913,13 @@ spec:
     database:
       secretRef:
         name: omnia-postgres-privacy
+  branding:
+    colors:
+      accent: '#B08D57'
+      primary: '#1F2A44'
+    faviconUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/favicon.svg
+    logoDarkUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/logo-mark-inverse.svg
+    logoLightUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/logo-mark.svg
+    logoWordmarkDarkUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/logo-lockup-inverse.svg
+    logoWordmarkLightUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/logo-lockup.svg
+    productName: Halvern Partners
