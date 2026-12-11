@@ -51,3 +51,12 @@ docs/superpowers/
 
 # go build output of the memory-ingestion example
 /memory-ingestion/memory-ingestion
+
+# Local recording workspace for the operator-demo videos (not part of the demo).
+smoke/record.mk
+smoke/record.config.mjs
+smoke/lib/record/
+smoke/clips/
+smoke/compose.mjs
+smoke/compose.test.mjs
+smoke/cuts/
