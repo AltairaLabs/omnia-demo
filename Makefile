@@ -288,7 +288,7 @@ smoke: smoke-deps
 #   make record                 every clip
 #   make record CLIP=C1         just one
 record: smoke-deps
-	@cd smoke && SMOKE_BASE_URL=https://$(DASHBOARD_HOST) KUBE_CONTEXT=$(KUBE_CONTEXT) npx playwright test -c record.config.mjs $(if $(CLIP),--grep "^$(CLIP) ",)
+	@cd smoke && SMOKE_BASE_URL=https://$(DASHBOARD_HOST) KUBE_CONTEXT=$(KUBE_CONTEXT) npx playwright test -c record.config.mjs $(if $(CLIP),--grep " $(CLIP) ",)
 
 record-test:
 	@node --test "smoke/lib/record/*.test.mjs" smoke/compose.test.mjs
