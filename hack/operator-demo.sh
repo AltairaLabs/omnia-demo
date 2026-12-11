@@ -10,8 +10,10 @@
 # off Larkmere's intranet; Halvern's build-loop take deleted; then the research
 # run is started and left running until the Halvern research workspace's
 # WithinBudget condition reads DailyBudgetExceeded (polled every 15s, for at
-# most 15 minutes), and stopped. The clips start from a workspace that is
-# already over budget.
+# most 15 minutes). It is NOT stopped: the clips start from a workspace that is
+# already over budget, and research-run keeps firing so the budget gate skips
+# each fire (WorkspaceBudgetExceeded); a skipped fire spends nothing. `reset`
+# suspends it again.
 #
 # reset: research run suspended, canary reset, and the flood-claims page
 # published again, the standing setup (demos/personal-agent/RUNBOOK.md).
@@ -77,11 +79,10 @@ case "$mode" in
     mk build-loop-reset
     mk research-start
     wait_over_budget
-    mk research-stop
     echo "==> canary: pii-chat on 1.0.0, no rollout, callers stopped"
     echo "==> larkmere-mutual: flood-claims page not published"
     echo "==> halvern-partners: no build-loop take"
-    echo "==> halvern-research: daily budget exceeded, research-run suspended"
+    echo "==> halvern-research: daily budget exceeded, research-run left running so the budget gate skips its fires"
     ;;
   reset)
     mk research-stop

@@ -50,8 +50,11 @@ func TestOperatorDemoPrepOrder(t *testing.T) {
 		"build-loop-reset",
 		"research-start",
 		`kubectl --context ctx-a get workspace halvern-research -o jsonpath={.status.conditions[?(@.type=="WithinBudget")].reason}`,
-		"research-stop",
+		"left running so the budget gate skips its fires",
 	})
+	if strings.Contains(out, "research-stop") {
+		t.Errorf("prep must leave research-run unsuspended: %q", out)
+	}
 	if strings.Count(out, "\n") < 7 {
 		t.Errorf("want a line per state at the end: %q", out)
 	}
