@@ -15,8 +15,28 @@ workspace:
     logoWordmarkDarkUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/wrenmoor-energy/assets/logo-lockup-inverse.svg
     faviconUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/wrenmoor-energy/assets/favicon.svg
     colors:
-      primary: "#13543d"
-      accent: "#e8b45e"
+      primary: "#13543D"
+      primaryAction: "#E8B45E"
+      accent: "#E8B45E"
+      ring: "#E8B45E"
+      sidebar: "#0F3D2C"
+      sidebarForeground: "#F3EBD9"
+      sidebarAccent: "#165A40"
+      sidebarAccentForeground: "#FFFFFF"
+      sidebarPrimary: "#E8B45E"
+      sidebarBorder: "#1D5A43"
+    colorsDark:
+      primary: "#E8B45E"
+      background: "#08140F"
+      card: "#0E1F18"
+      popover: "#0E1F18"
+      muted: "#132A20"
+      mutedForeground: "#A9C2B5"
+      border: "#1D3A2E"
+      input: "#1D3A2E"
+      accent: "#1A3A2C"
+      accentForeground: "#F3EBD9"
+      secondary: "#132A20"
   # Isolation admits the Halvern catalogue (halvern-partners.yaml,
   # catalogue.proxies), which serves this tenant's site behind the dashboard
   # sign-in: that pod, from that namespace, on the site's port and on HBONE.

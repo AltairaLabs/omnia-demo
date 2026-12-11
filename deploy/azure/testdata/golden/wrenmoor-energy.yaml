@@ -3440,8 +3440,28 @@ spec:
     monthlyBudget: "40.00"
   branding:
     colors:
-      accent: '#e8b45e'
-      primary: '#13543d'
+      accent: '#E8B45E'
+      primary: '#13543D'
+      primaryAction: '#E8B45E'
+      ring: '#E8B45E'
+      sidebar: '#0F3D2C'
+      sidebarAccent: '#165A40'
+      sidebarAccentForeground: '#FFFFFF'
+      sidebarBorder: '#1D5A43'
+      sidebarForeground: '#F3EBD9'
+      sidebarPrimary: '#E8B45E'
+    colorsDark:
+      accent: '#1A3A2C'
+      accentForeground: '#F3EBD9'
+      background: '#08140F'
+      border: '#1D3A2E'
+      card: '#0E1F18'
+      input: '#1D3A2E'
+      muted: '#132A20'
+      mutedForeground: '#A9C2B5'
+      popover: '#0E1F18'
+      primary: '#E8B45E'
+      secondary: '#132A20'
     faviconUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/wrenmoor-energy/assets/favicon.svg
     logoDarkUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/wrenmoor-energy/assets/logo-mark-inverse.svg
     logoLightUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/wrenmoor-energy/assets/logo-mark.svg
