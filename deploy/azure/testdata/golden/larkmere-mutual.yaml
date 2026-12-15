@@ -4452,6 +4452,8 @@ spec:
       sidebarBorder: '#D5E3DB'
       sidebarForeground: '#0A2119'
       sidebarPrimary: '#1E9E70'
+      textEmphasis: '#13724F'
+      textHeading: '#0A2119'
     colorsDark:
       accent: '#DDF5EA'
       accentForeground: '#0A2119'
@@ -4476,6 +4478,8 @@ spec:
       sidebarBorder: '#D5E3DB'
       sidebarForeground: '#0A2119'
       sidebarPrimary: '#1E9E70'
+      textEmphasis: '#13724F'
+      textHeading: '#0A2119'
     faviconUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/larkmere-mutual/assets/logo-mark.svg
     logoDarkUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/larkmere-mutual/assets/logo-mark-mint.svg
     logoLightUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/larkmere-mutual/assets/logo-mark.svg
