@@ -928,6 +928,11 @@ catalogue:
   # one release only. The page is files/catalogue/index.html.
   enabled: false
   path: /demo-catalog
+  # The install brand, with dashboard.branding's keys (productName,
+  # logoWordmarkLightUrl, logoWordmarkDarkUrl, faviconUrl, colors,
+  # colorsDark): deploy/lib/site-values.sh copies it from site.yaml's
+  # installBrand. Empty is Omnia's own look.
+  brand: {}
   image: nginxinc/nginx-unprivileged:1.27.3-alpine
   # management-api's in-cluster base URL, e.g.
   # http://omnia-management-api.omnia.svc.cluster.local:8080. nginx checks each
