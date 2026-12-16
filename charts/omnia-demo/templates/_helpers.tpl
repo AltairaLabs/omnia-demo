@@ -257,42 +257,43 @@ favicon.
 {{- end -}}
 
 {{/*
-brand.css: the page's --brand-* variables from the brand's colours (light in
-:root, colorsDark in the dark-scheme block). A key the brand leaves out sets
-nothing, and the page falls back to its own palette.
+brand.css: the page's brand variables from the brand's colours: colors as
+--brand-<name>, colorsDark as --brand-dark-<name>. The page reads the dark
+ones only in its dark scheme, so a brand without colorsDark falls back to the
+page's own dark palette rather than painting its light colours on a dark
+background. A key the brand leaves out sets nothing.
 */}}
 {{- define "omnia-demo.catalogueBrandCSS" -}}
 {{- $b := .Values.catalogue.brand | default dict -}}
 /* The install brand's colours (catalogue.brand), for the page's brand variables. */
-{{- with $b.colors }}
+{{- if or $b.colors $b.colorsDark }}
 :root {
-  {{- include "omnia-demo.catalogueBrandVars" . | trim | nindent 2 }}
-}
+{{- with $b.colors }}
+  {{- include "omnia-demo.catalogueBrandVars" (list . "--brand-") | trim | nindent 2 }}
 {{- end }}
 {{- with $b.colorsDark }}
-@media (prefers-color-scheme: dark) {
-  :root {
-  {{- include "omnia-demo.catalogueBrandVars" . | trim | nindent 4 }}
-  }
+  {{- include "omnia-demo.catalogueBrandVars" (list . "--brand-dark-") | trim | nindent 2 }}
+{{- end }}
 }
 {{- end }}
 {{- end -}}
 
-{{/* One colour map's --brand-* declarations; a key it lacks sets nothing. */}}
+{{/* One colour map's declarations, named <prefix><var>; a key it lacks sets nothing. */}}
 {{- define "omnia-demo.catalogueBrandVars" -}}
-{{- $colors := . -}}
+{{- $colors := index . 0 -}}
+{{- $prefix := index . 1 -}}
 {{- range $pair := list
-  (list "primary" "--brand-primary")
-  (list "primaryAction" "--brand-action")
-  (list "sidebar" "--brand-band")
-  (list "sidebarForeground" "--brand-band-ink")
-  (list "background" "--brand-bg")
-  (list "foreground" "--brand-ink")
-  (list "card" "--brand-panel")
-  (list "border" "--brand-line")
-  (list "mutedForeground" "--brand-muted") }}
+  (list "primary" "primary")
+  (list "primaryAction" "action")
+  (list "sidebar" "band")
+  (list "sidebarForeground" "band-ink")
+  (list "background" "bg")
+  (list "foreground" "ink")
+  (list "card" "panel")
+  (list "border" "line")
+  (list "mutedForeground" "muted") }}
 {{- with index $colors (index $pair 0) }}
-{{ index $pair 1 }}: {{ . }};
+{{ $prefix }}{{ index $pair 1 }}: {{ . }};
 {{- end }}
 {{- end }}
 {{- end -}}

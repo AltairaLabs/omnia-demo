@@ -30,19 +30,18 @@ var halvernBrand = []string{
 }
 
 // The install brand reaches the page: its colours in brand.css (dark ones
-// only inside the dark-scheme block), its name in the title, its lockups and
+// as --brand-dark-*, which only the page's dark scheme reads), its name in the title, its lockups and
 // its favicon in the HTML.
 func TestCatalogueBrandRendered(t *testing.T) {
 	index, css, _ := catalogueFiles(t, halvernBrand...)
 	if !strings.Contains(css, "--brand-primary: #1F2A44") {
 		t.Errorf("brand.css lacks the primary colour:\n%s", css)
 	}
-	light, dark, ok := strings.Cut(css, "prefers-color-scheme: dark")
-	if !ok || !strings.Contains(dark, "--brand-bg: #0B1120") {
-		t.Errorf("brand.css lacks the dark background in its dark block:\n%s", css)
+	if !strings.Contains(css, "--brand-dark-bg: #0B1120") {
+		t.Errorf("brand.css lacks the dark background as a dark variable:\n%s", css)
 	}
-	if strings.Contains(light, "#0B1120") {
-		t.Errorf("a dark colour leaked into the light scheme:\n%s", css)
+	if strings.Contains(css, "--brand-bg:") {
+		t.Errorf("a dark colour became a light variable:\n%s", css)
 	}
 	for _, want := range []string{
 		"<title>Halvern Cloud demo catalogue</title>",
