@@ -22,6 +22,7 @@ func main() {
 	listen := flag.String("listen", ":8080", "address to serve on")
 	kubectl := flag.String("kubectl", "kubectl", "the kubectl binary")
 	namespaces := flag.String("namespaces", "", "comma-separated tenant namespaces whose actions may run")
+	authURL := flag.String("auth-url", "", "management-api base URL; when set, requests need a dashboard session it accepts")
 	flag.Parse()
 
 	var nss []string
@@ -37,9 +38,11 @@ func main() {
 	lookup := func(ctx context.Context, ns, name string) (Action, error) {
 		return LookupAction(ctx, *kubectl, ns, name)
 	}
+	handler := NewServer(runner, lookup, nss)
+	handler.AuthURL = *authURL
 	srv := &http.Server{
 		Addr:              *listen,
-		Handler:           NewServer(runner, lookup, nss),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	slog.Info("demo-actions listening", "addr", *listen, "namespaces", nss)

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -20,6 +21,11 @@ var idPart = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 // nginx proxies <catalogue path>/run/ here and checks the dashboard session
 // first; this checks that a POST comes from the dashboard's own pages.
 type Server struct {
+	// AuthURL is management-api's base URL. When set, every request but
+	// /healthz must carry a dashboard session that <AuthURL>/api/v1/auth/me
+	// accepts: nginx checks it too, but the workspace's isolation policy admits
+	// every pod in the namespace, so a pod calling this directly would skip it.
+	AuthURL    string
 	runner     *Runner
 	lookup     LookupFunc
 	namespaces []string
@@ -29,8 +35,8 @@ type Server struct {
 func NewServer(runner *Runner, lookup LookupFunc, namespaces []string) *Server {
 	s := &Server{runner: runner, lookup: lookup, namespaces: namespaces, mux: http.NewServeMux()}
 	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
-	s.mux.HandleFunc("POST /{ns}/{name}", s.start)
-	s.mux.HandleFunc("GET /{ns}/{name}/latest", s.latest)
+	s.mux.HandleFunc("POST /{ns}/{name}", s.signedIn(s.start))
+	s.mux.HandleFunc("GET /{ns}/{name}/latest", s.signedIn(s.latest))
 	return s
 }
 
@@ -55,6 +61,35 @@ func sameOrigin(r *http.Request) bool {
 	}
 	u, err := url.Parse(o)
 	return err == nil && u.Host != "" && u.Host == r.Host
+}
+
+var authClient = &http.Client{Timeout: 10 * time.Second}
+
+// signedIn refuses a request whose cookies are not a dashboard session.
+func (s *Server) signedIn(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.AuthURL != "" {
+			req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, strings.TrimSuffix(s.AuthURL, "/")+"/api/v1/auth/me", nil)
+			if err != nil {
+				http.Error(w, "sign-in check misconfigured", http.StatusInternalServerError)
+				return
+			}
+			req.Header.Set("Cookie", r.Header.Get("Cookie"))
+			req.Header.Set("X-Forwarded-Host", r.Host)
+			req.Header.Set("X-Forwarded-Proto", "https")
+			resp, err := authClient.Do(req)
+			if err != nil {
+				http.Error(w, "could not check the sign-in", http.StatusBadGateway)
+				return
+			}
+			resp.Body.Close()
+			if resp.StatusCode < 200 || resp.StatusCode > 299 {
+				http.Error(w, "sign in to the dashboard first", http.StatusUnauthorized)
+				return
+			}
+		}
+		h(w, r)
+	}
 }
 
 func remote(r *http.Request) string {

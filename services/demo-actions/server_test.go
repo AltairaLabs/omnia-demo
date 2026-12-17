@@ -129,3 +129,63 @@ func TestHealthz(t *testing.T) {
 		t.Errorf("%d %q", w.Code, w.Body.String())
 	}
 }
+
+// The workspace's isolation policy admits every pod in the namespace, so the
+// sign-in check nginx makes is repeated here: a direct caller without a
+// dashboard session is refused before anything is looked up.
+func authStub(t *testing.T) string {
+	t.Helper()
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/auth/me" || r.Header.Get("Cookie") != "session=good" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(`{"user":"x"}`))
+	}))
+	t.Cleanup(ts.Close)
+	return ts.URL
+}
+
+func postWithCookie(s *Server, path, cookie string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, path, nil)
+	req.Host = "h"
+	req.Header.Set("Origin", "https://h")
+	if cookie != "" {
+		req.Header.Set("Cookie", cookie)
+	}
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, req)
+	return w
+}
+
+func TestPostWithoutSessionIsRefused(t *testing.T) {
+	s, st := newTestServer(reset)
+	s.AuthURL = authStub(t)
+	for _, c := range []string{"", "session=bad"} {
+		if w := postWithCookie(s, "/larkmere-mutual/reset-claims", c); w.Code != http.StatusUnauthorized {
+			t.Errorf("cookie %q: %d", c, w.Code)
+		}
+	}
+	if st.calls != 0 {
+		t.Error("looked up an action without a session")
+	}
+}
+
+func TestPostWithSessionRuns(t *testing.T) {
+	s, _ := newTestServer(reset)
+	s.AuthURL = authStub(t)
+	if w := postWithCookie(s, "/larkmere-mutual/reset-claims", "session=good"); w.Code != http.StatusSeeOther {
+		t.Errorf("%d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestLatestWithoutSessionIsRefused(t *testing.T) {
+	s, _ := newTestServer(reset)
+	s.AuthURL = authStub(t)
+	req := httptest.NewRequest(http.MethodGet, "/larkmere-mutual/reset-claims/latest", nil)
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, req)
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("%d", w.Code)
+	}
+}
