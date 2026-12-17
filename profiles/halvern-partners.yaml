@@ -16,7 +16,27 @@ workspace:
     faviconUrl: https://raw.githubusercontent.com/AltairaLabs/omnia-demo/main/services/demo-sites/site/halvern-partners/assets/favicon.svg
     colors:
       primary: "#1F2A44"
+      primaryAction: "#B08D57"
       accent: "#B08D57"
+      ring: "#B08D57"
+      sidebar: "#1F2A44"
+      sidebarForeground: "#F4EFE6"
+      sidebarAccent: "#2A3756"
+      sidebarAccentForeground: "#FFFFFF"
+      sidebarPrimary: "#B08D57"
+      sidebarBorder: "#2C3854"
+    colorsDark:
+      primary: "#C9A46A"
+      background: "#0D1220"
+      card: "#151C2E"
+      popover: "#151C2E"
+      muted: "#1B2338"
+      mutedForeground: "#A7ADBD"
+      border: "#28314A"
+      input: "#28314A"
+      accent: "#26304A"
+      accentForeground: "#F4EFE6"
+      secondary: "#1B2338"
   # Isolation stops this namespace's egress to other tenants. The catalogue
   # (below) proxies to a site in each of these three, on the site's port, or
   # as HBONE on 15008 to their waypoints. Each of them admits only the
