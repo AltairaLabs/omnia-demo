@@ -76,3 +76,7 @@ wren: { image: { tag: sha-682590d } }
 wrenmoorSite: { image: { tag: sha-682590d } }
 halvernSite: { image: { tag: sha-682590d } }
 galaxy: { image: { tag: sha-682590d } }
+
+# The demo actions service runs in the release with the catalogue
+# (halvern-partners); every tenant's actions Role binds its ServiceAccount.
+actions: { serviceAccount: { namespace: halvern-partners } }

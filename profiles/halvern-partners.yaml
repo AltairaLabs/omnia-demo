@@ -90,6 +90,33 @@ arenaTemplateSources:
 # The public website, the Practice Desk and the design-system reference.
 halvernSite: { enabled: true }
 
+# The demo actions service, behind the catalogue's sign-in: the catalogue's
+# buttons run the actions these tenants declare (profiles/<tenant>.yaml
+# actions.items). A tenant that isn't installed simply has none.
+actions:
+  service:
+    enabled: true
+    namespaces: [larkmere-mutual, wrenmoor-energy, halvern-partners, halvern-research]
+  # Demo 12's reset (the Makefile's build-loop-reset): delete the take's arena
+  # project, what Omnia made for it, and the agent.
+  items:
+    build-loop-reset: |
+      ids="$(kubectl -n halvern-partners get arenaprojects -o name | sed 's|.*/||' | grep -E '^contract-triage-[a-z0-9]{8}$' || true)"
+      for id in $ids; do
+        echo "Deleting project $id and what Omnia made for it"
+        kubectl -n halvern-partners delete agentruntime,promptpacksource,promptpack -l "omnia.altairalabs.ai/arena-project=$id" --ignore-not-found >/dev/null
+        kubectl -n halvern-partners delete arenaproject "$id" --ignore-not-found >/dev/null
+      done
+      if kubectl -n halvern-partners get agentruntime contract-triage >/dev/null 2>&1; then
+        echo "Deleting agent contract-triage"
+        kubectl -n halvern-partners delete agentruntime contract-triage >/dev/null
+      fi
+      echo "halvern-partners ready for a take"
+  rules:
+    - apiGroups: [omnia.altairalabs.ai]
+      resources: [arenaprojects, agentruntimes, promptpacksources, promptpacks]
+      verbs: [get, list, delete]
+
 # The demo catalogue (every tenant's demos), at
 # https://<your dashboard host>/demo-catalog/ behind the dashboard
 # sign-in. One release carries it; it belongs to the partner presenting the work.
@@ -118,3 +145,4 @@ catalogue:
     # X-Accel-Buffering: no, and the proxy reads for up to an hour).
     - path: /ellens-assistant
       upstream: http://assistant-page.ellens-assistant.svc.cluster.local:8080
+

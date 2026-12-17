@@ -230,3 +230,90 @@ poppy:
       # it keylessly (Omnia #4466).
     # account.audience, the account API's audience (the stub accepts only tokens
     # for it), is set from site.yaml.
+
+# The demo actions: the catalogue's buttons for Larkmere's runbooks (demos 3,
+# 4, 6, 9, 11), run by the demo actions service with the Role below. Each is
+# the runbook's own command, in-cluster.
+actions:
+  items:
+    # Demo 3: a fresh claims system for the take.
+    reset-claims: |
+      kubectl -n larkmere-mutual rollout restart deploy/claims-systems
+      kubectl -n larkmere-mutual rollout status deploy/claims-systems --timeout=5m
+    # Demo 3: the broker's refusal of the £990 settlement.
+    proof-500-limit: |
+      kubectl -n larkmere-mutual logs deploy/claims-triage --all-containers --since=5m \
+        | grep broker_tool_decision || echo "No proof line yet: run the beat first."
+    # Demo 4: how many income_verify requests reached the ToolPolicy-guarded function.
+    proof-bank-statements: |
+      n="$(kubectl -n larkmere-mutual logs deploy/mortgage-income-verify \
+        | grep -c 'tool request received: tool=income_verify' || true)"
+      echo "income_verify requests received: ${n:-0}"
+    # Demo 6: after Ellen's erasure in the portal's My data page.
+    reset-member-assistant: |
+      kubectl -n larkmere-mutual rollout restart deploy/pii-chat-identity
+      kubectl -n larkmere-mutual rollout status deploy/pii-chat-identity --timeout=5m
+    # Demo 9: the canary (the Makefile's canary, canary-status, canary-reset).
+    canary-start-2-1: |
+      version=2.1
+      {{ include "omnia-demo.actionsCanaryStart" . }}
+    canary-start-2-0: |
+      version=2.0
+      {{ include "omnia-demo.actionsCanaryStart" . }}
+    canary-status: |
+      kubectl -n larkmere-mutual get agentruntime pii-chat -o json | jq '{
+        promptPack: .spec.promptPackRef,
+        candidate: .spec.rollout.candidate.promptPackRef,
+        rollout: .status.rollout,
+        condition: (.status.conditions[]? | select(.type == "RolloutActive") | {status, reason, message})}'
+    canary-reset: |
+      {{ include "omnia-demo.actionsCanaryReset" . }}
+    # Demo 11: Larkmere adds CP-7, every flood claim to Flood Response.
+    flood-rule-on: |
+      kubectl -n larkmere-mutual patch toolpolicy claims-triage-policy --type merge --patch-file "$ACTION_FILES/flood-rule-on.json"
+      echo "The flood rule is on: a payment on a flood claim is now refused."
+    # Demo 11: the procedure page members' answers come from.
+    publish-flood-page: |
+      publish-document "$ACTION_FILES/flood-claims.md" larkmere-mutual member-guidance
+      kubectl -n larkmere-mutual rollout restart deploy/claims-systems
+      kubectl -n larkmere-mutual rollout status deploy/claims-systems --timeout=5m
+    flood-reset: |
+      kubectl -n larkmere-mutual patch toolpolicy claims-triage-policy --type merge --patch-file "$ACTION_FILES/flood-rule-off.json"
+      publish-document --remove flood-claims larkmere-mutual member-guidance
+      kubectl -n larkmere-mutual rollout restart deploy/claims-systems
+      kubectl -n larkmere-mutual rollout status deploy/claims-systems --timeout=5m
+  timeouts:
+    canary-reset: 10m
+    publish-flood-page: 30m
+    flood-reset: 30m
+  files:
+    # Merge patches of the ToolPolicy's spec only: Helm keeps owning it, and
+    # the next upgrade puts back claimsTriage.floodRule's variant.
+    flood-rule-on.json: '{{ dict "spec" (include "omnia-demo.claimsToolPolicy" (dict "root" $ "flood" true) | fromYaml).spec | toJson }}'
+    flood-rule-off.json: '{{ dict "spec" (include "omnia-demo.claimsToolPolicy" (dict "root" $ "flood" false) | fromYaml).spec | toJson }}'
+    flood-claims.md: '{{ .Files.Get "files/actions/flood-claims.md" }}'
+  rules:
+    - apiGroups: [omnia.altairalabs.ai]
+      resources: [agentruntimes]
+      resourceNames: [pii-chat]
+      verbs: [get, patch]
+    - apiGroups: [omnia.altairalabs.ai]
+      resources: [promptpacks, rolloutanalyses]
+      verbs: [get]
+    - apiGroups: [omnia.altairalabs.ai]
+      resources: [toolpolicies]
+      resourceNames: [claims-triage-policy]
+      verbs: [get, patch]
+    # publish-document: the intranet through the API server's service proxy,
+    # and a memory-ingest run.
+    - apiGroups: [""]
+      resources: [services/proxy]
+      resourceNames: [intranet, "intranet:8080"]
+      verbs: [get, create, update, delete]
+    - apiGroups: [batch]
+      resources: [jobs]
+      verbs: [get, list, create]
+    - apiGroups: [batch]
+      resources: [cronjobs]
+      resourceNames: [memory-ingest]
+      verbs: [get]

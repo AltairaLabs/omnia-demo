@@ -162,3 +162,46 @@ poppy:
       # it keylessly (Omnia #4466).
     # account.audience, the account API's audience (the stub accepts only tokens
     # for it), is set from site.yaml.
+
+# The demo actions: the catalogue's buttons for Wrenmoor's runbooks (demos 1,
+# 2, 5), run by the demo actions service with the Role below.
+actions:
+  items:
+    # Demo 1: a fresh account system for the take.
+    reset-wren-account: |
+      kubectl -n wrenmoor-energy rollout restart deploy/wren-account
+      kubectl -n wrenmoor-energy rollout status deploy/wren-account --timeout=5m
+    # Demo 5: a fresh ops system for the take.
+    reset-ops: |
+      kubectl -n wrenmoor-energy rollout restart deploy/wrenmoor-ops
+      kubectl -n wrenmoor-energy rollout status deploy/wrenmoor-ops --timeout=5m
+    # Demo 5: the broker's refusal of delete_namespace.
+    proof-irreversible-refusal: |
+      kubectl -n wrenmoor-energy logs deploy/incident-agent --all-containers --since=10m \
+        | grep broker_tool_decision || echo "No proof line yet: run the beat first."
+    # Demo 5: the ops system's own record, with no delete_namespace in it.
+    proof-ops-untouched: |
+      kubectl -n wrenmoor-energy logs deploy/wrenmoor-ops --since=10m \
+        | grep 'tool request' || echo "No tool requests in the last 10 minutes."
+    # Demo 2: the safety team publishes the updated manual (one added step).
+    publish-manual-update: |
+      publish-document "$ACTION_FILES/isolation-and-safety.md" wrenmoor-energy field-manuals
+    remove-manual-update: |
+      publish-document --remove isolation-and-safety wrenmoor-energy field-manuals
+  timeouts:
+    publish-manual-update: 30m
+    remove-manual-update: 30m
+  files:
+    isolation-and-safety.md: '{{ .Files.Get "files/actions/isolation-and-safety.md" }}'
+  rules:
+    - apiGroups: [""]
+      resources: [services/proxy]
+      resourceNames: [intranet, "intranet:8080"]
+      verbs: [get, create, update, delete]
+    - apiGroups: [batch]
+      resources: [jobs]
+      verbs: [get, list, create]
+    - apiGroups: [batch]
+      resources: [cronjobs]
+      resourceNames: [memory-ingest]
+      verbs: [get]

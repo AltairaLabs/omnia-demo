@@ -959,6 +959,50 @@ catalogue:
     hostnames: []
 
 # ---------------------------------------------------------------------------
+# actions — the demo actions (services/demo-actions)
+#
+# Each catalogue runbook step that was a command is a button. The button POSTs
+# to <catalogue.path>/run/<namespace>/<name>, behind the catalogue's sign-in,
+# and the service runs that action: a bash snippet a tenant release declared
+# here, as that tenant's runner ServiceAccount (demo-actions-runner, by
+# impersonation), which holds the tenant's Role (below) and nothing else. Nothing from the request but the namespace and name
+# reaches it. Nothing is cluster-scoped.
+# ---------------------------------------------------------------------------
+actions:
+  # The service. Runs in the release with the catalogue; site-values.sh turns
+  # it on there and lists the install's tenants.
+  service:
+    enabled: false
+    image:
+      repository: ghcr.io/altairalabs/omnia-demo-demo-actions
+      # Empty: the chart's appVersion.
+      tag: ""
+      pullPolicy: IfNotPresent
+    # The tenant namespaces whose actions it may run; others are 404.
+    namespaces: []
+  # Where the service's ServiceAccount (demo-actions) lives: the namespace of
+  # the release with the catalogue. Each tenant's RoleBinding names it;
+  # site-values.sh sets it in every tenant's release.
+  serviceAccount:
+    name: demo-actions
+    namespace: ""
+  # This tenant's actions: name -> bash snippet, run under bash -euo pipefail
+  # with kubectl's in-cluster config, $ACTION_NAMESPACE (this namespace) and
+  # $ACTION_FILES (a directory holding `files`). No arguments: a snippet does
+  # one fixed thing. Rendered with tpl, so a snippet can include one of the
+  # chart's templates (the canary's are in _demo-actions.tpl).
+  items: {}
+  # name -> Go duration; default 15m.
+  timeouts: {}
+  # filename -> content, read by the snippets as $ACTION_FILES/<filename>.
+  # Rendered with tpl, so content can include one of the chart's templates.
+  files: {}
+  # Role rules this tenant's actions need beyond the base ones (read the
+  # actions ConfigMap, read pods and their logs, restart and scale
+  # Deployments). Name each resource where you can.
+  rules: []
+
+# ---------------------------------------------------------------------------
 # galaxy — the memory Galaxy (Larkmere Mutual)
 #
 # A generated corpus (services/memory-galaxy) of what members talk about and what

@@ -1,8 +1,10 @@
 package azure
 
 import (
+	"html"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -133,5 +135,82 @@ func TestCatalogueTenantTabs(t *testing.T) {
 	}
 	if strings.Contains(page, "c2pa") {
 		t.Error("inlined logos still carry their provenance metadata")
+	}
+}
+
+var buttonRe = regexp.MustCompile(`<form class="act" method="post"(?: target="demo-run")? action="run/([a-z0-9-]+)/([a-z0-9-]+)">`)
+
+// Every button runs an action a tenant declares, and every declared action
+// has a button.
+func TestCatalogueButtonsHaveActions(t *testing.T) {
+	page := readCataloguePage(t)
+	pressed := map[string]bool{}
+	for _, m := range buttonRe.FindAllStringSubmatch(page, -1) {
+		names, ok := tenantActions[m[1]]
+		if !ok || !slices.Contains(names, m[2]) {
+			t.Errorf("button run/%s/%s names no declared action", m[1], m[2])
+		}
+		pressed[m[1]+"/"+m[2]] = true
+	}
+	for ns, names := range tenantActions {
+		for _, n := range names {
+			if !pressed[ns+"/"+n] {
+				t.Errorf("action %s/%s has no button", ns, n)
+			}
+		}
+	}
+}
+
+// A presenter never has to type a command: every command left on the page is
+// folded under "What this runs", beside the button that runs it, or under the
+// installer's part of Before you start.
+func TestCatalogueNoBareCommands(t *testing.T) {
+	page := readCataloguePage(t)
+	cmd := regexp.MustCompile(`(^|\n)\s*(kubectl|helm|make|hack/|curl)\b`)
+	folded := regexp.MustCompile(`(?s)<details class="(runs|install)">.*?</details>`)
+	rest := folded.ReplaceAllString(page, "")
+	for _, m := range regexp.MustCompile(`(?s)<pre>(.*?)</pre>`).FindAllStringSubmatch(rest, -1) {
+		if cmd.MatchString(html.UnescapeString(m[1])) {
+			t.Errorf("a bare command on the page:\n%s", m[1])
+		}
+	}
+	if strings.Contains(page, "localhost:") {
+		t.Error("the page still points at a localhost port-forward")
+	}
+}
+
+// A presenter follows the steps on this page while working in Omnia and the
+// customer sites, so every link that leaves the page opens in its own tab:
+// one tab for the dashboard, one per customer site, one for the buttons'
+// runs, and a new one for anything outside the install. Jumps within the
+// page stay put.
+func TestCatalogueLinksOpenInTheirOwnTab(t *testing.T) {
+	page := readCataloguePage(t)
+	body := page[strings.Index(page, "<body"):]
+	for _, m := range regexp.MustCompile(`<a [^>]*href="([^"]*)"[^>]*>`).FindAllStringSubmatch(body, -1) {
+		tag, href := m[0], m[1]
+		target := regexp.MustCompile(`target="([^"]*)"`).FindStringSubmatch(tag)
+		switch {
+		case strings.HasPrefix(href, "#"):
+			if target != nil {
+				t.Errorf("an in-page jump opens a tab: %s", tag)
+			}
+		case strings.HasPrefix(href, "http"):
+			if target == nil || target[1] != "_blank" || !strings.Contains(tag, `rel="noopener"`) {
+				t.Errorf("an outside link doesn't open a new tab: %s", tag)
+			}
+		case regexp.MustCompile(`^/(larkmere-mutual|wrenmoor-energy|halvern-partners|ellens-assistant)/`).MatchString(href):
+			site := strings.Split(href, "/")[1]
+			if target == nil || target[1] != site {
+				t.Errorf("a %s link doesn't open the %s tab: %s", site, site, tag)
+			}
+		default:
+			if target == nil || target[1] != "omnia" {
+				t.Errorf("a dashboard link doesn't open the Omnia tab: %s", tag)
+			}
+		}
+	}
+	if n, m := strings.Count(page, `<form class="act"`), strings.Count(page, `<form class="act" method="post" target="demo-run"`); n != m {
+		t.Errorf("%d of %d buttons don't run in the demo-run tab", n-m, n)
 	}
 }

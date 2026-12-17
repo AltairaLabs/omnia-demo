@@ -36,12 +36,29 @@
 # after it. The wait polls the run's Job every PUBLISH_POLL_SECONDS (default 5)
 # and stops at once when the Job has failed, or after 12 minutes. DRY_RUN=1 prints each write instead of running it, and
 # does not forward or contact anything.
+#
+# PUBLISH_IN_CLUSTER=1 is the demo-actions service's mode (services/demo-actions):
+# no site file, kubectl's in-cluster config, and the write goes through the API
+# server's service proxy (.../services/intranet:8080/proxy/docs/...) with the
+# pod's ServiceAccount token instead of a port-forward. That needs
+# services/proxy on intranet, a cluster right just as the port-forward was, and
+# no new network path to the intranet. PUBLISH_SA_DIR overrides where the token
+# and ca.crt are read from (tests); PUBLISH_IMPERSONATE, when set, is the user
+# the write acts as (the demo actions service's per-tenant runner).
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# shellcheck source=../deploy/lib/lib.sh
-source "$here/../deploy/lib/lib.sh"
+if [ "${PUBLISH_IN_CLUSTER:-0}" = 1 ]; then
+  KUBECTL=(kubectl)
+  sa_dir="${PUBLISH_SA_DIR:-/var/run/secrets/kubernetes.io/serviceaccount}"
+  run() {
+    if [ "${DRY_RUN:-0}" = 1 ]; then echo "DRY_RUN: $*"; else "$@"; fi
+  }
+else
+  # shellcheck source=../deploy/lib/lib.sh
+  source "$here/../deploy/lib/lib.sh"
+fi
 
 usage="usage: hack/publish-document.sh <file> <tenant> <folder> | --remove <name> <tenant> <folder>"
 mode=publish
@@ -53,7 +70,7 @@ arg="${1:?$usage}"
 tenant="${2:?$usage}"
 folder="${3:?$usage}"
 
-if [ -n "${CONTEXT:-}" ]; then
+if [ -n "${CONTEXT:-}" ] && [ "${PUBLISH_IN_CLUSTER:-0}" != 1 ]; then
   KUBECTL=(kubectl --context "$CONTEXT")
 fi
 
@@ -127,6 +144,23 @@ if [ "${DRY_RUN:-0}" = 1 ]; then
     echo "DRY_RUN: DELETE $path (svc/intranet in $tenant)"
   fi
   code=dry
+elif [ "${PUBLISH_IN_CLUSTER:-0}" = 1 ]; then
+  # The token goes in a header file, not on curl's command line.
+  hdr="$(mktemp)"
+  printf 'Authorization: Bearer %s\n' "$(cat "$sa_dir/token")" >"$hdr"
+  # From the demo actions service, act as the tenant's runner ServiceAccount
+  # (the identity its Role is bound to), as its kubectl does.
+  if [ -n "${PUBLISH_IMPERSONATE:-}" ]; then
+    printf 'Impersonate-User: %s\n' "$PUBLISH_IMPERSONATE" >>"$hdr"
+  fi
+  url="https://kubernetes.default.svc/api/v1/namespaces/$tenant/services/intranet:8080/proxy$path"
+  if [ "$mode" = publish ]; then
+    code="$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -X PUT --cacert "$sa_dir/ca.crt" -H "@$hdr" \
+      -H 'Content-Type: text/markdown' --data-binary "@$arg" "$url")" || code=""
+  else
+    code="$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -X DELETE --cacert "$sa_dir/ca.crt" -H "@$hdr" "$url")" || code=""
+  fi
+  rm -f "$hdr"
 else
   start_forward
   if [ "$mode" = publish ]; then

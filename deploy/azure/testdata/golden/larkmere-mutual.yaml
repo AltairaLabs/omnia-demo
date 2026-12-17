@@ -38,6 +38,14 @@ metadata:
     app.kubernetes.io/part-of: omnia-demo
 automountServiceAccountToken: false
 ---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-actions-runner
+  namespace: larkmere-mutual
+automountServiceAccountToken: false
+---
 # Source: omnia-demo/templates/ingest.yaml
 # Ingests the company's documents as institutional memory, on a schedule. The
 # connector crawls the company's intranet (templates/intranet.yaml) over HTTP,
@@ -351,6 +359,36 @@ data:
       },
       "version": "v1.0.0"
     }
+---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+# This tenant's demo actions. The demo actions service (in halvern-partners) reads
+# this ConfigMap, and only this one, and runs each snippet as this tenant's
+# runner ServiceAccount (by impersonation), which holds the Role below: a
+# snippet can act only in this namespace, whatever it says. Keys:
+# action.<name> (the snippet), timeout.<name>, file.<filename>.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: demo-actions
+  namespace: larkmere-mutual
+data:
+  action.canary-reset: "kubectl -n larkmere-mutual scale deploy card-callers --replicas=0 >/dev/null\n# End a live rollout the documented way: a candidate equal to the spec is a\n# rollback, and the controller returns its routing to stable and removes the\n# canary. Dropping spec.rollout instead leaves the operator-owned\n# VirtualService sending the last weight to a canary with no pods (503s).\nif [[ -n \"$(kubectl -n larkmere-mutual get agentruntime pii-chat -o jsonpath='{.spec.rollout.candidate}')\" ]]; then\n  ref=\"$(kubectl -n larkmere-mutual get agentruntime pii-chat -o jsonpath='{.spec.promptPackRef}')\"\n  kubectl -n larkmere-mutual patch agentruntime pii-chat --type merge \\\n    -p \"{\\\"spec\\\":{\\\"rollout\\\":{\\\"candidate\\\":{\\\"promptPackRef\\\":$ref}}}}\" >/dev/null\n  echo \"Rolling back the live canary...\"\n  until ! kubectl -n larkmere-mutual get deploy pii-chat-canary >/dev/null 2>&1; do sleep 5; done\nfi\nkubectl -n larkmere-mutual patch agentruntime pii-chat --type merge \\\n  -p '{\"spec\":{\"rollout\":null,\"promptPackRef\":{\"name\":\"pii-chat-pack\",\"version\":\"1.0.0\"}}}' >/dev/null\n# Wait for the stable Deployment to settle: a canary started while it is\n# still rolling (2.0.0 back to 1.0.0) raced it.\nsleep 3\nkubectl -n larkmere-mutual rollout status deploy/pii-chat --timeout=300s >/dev/null\necho \"pii-chat back on 1.0.0, no rollout, callers stopped\"\n"
+  action.canary-start-2-0: "version=2.0\nslug=\"${version//./-}\"\nkubectl -n larkmere-mutual get promptpack \"pii-chat-pack-v$slug\" -o name >/dev/null\n# One gate for every version and run: it counts only this agent's candidate\n# results since the rollout started (Omnia #3997).\nevaldef=\"$(kubectl -n larkmere-mutual get rolloutanalysis/card-support-gate -o jsonpath='{.spec.metrics[0].provider.arenaEval.evalDef}')\"\ngate='{\"analysis\":{\"templateName\":\"card-support-gate\"}}'\npatch=\"$(jq -n -c --arg ver \"$version.0\" --arg wp waypoint --argjson gate \"$gate\" '{spec: {rollout: {\n  candidate: {promptPackRef: {name: \"pii-chat-pack\", version: $ver}},\n  steps: [{setWeight: 20}, $gate, {setWeight: 50}, $gate, {setWeight: 100}, $gate],\n  rollback: {mode: \"automatic\"},\n  trafficRouting: {mode: \"mesh\", mesh: {waypoint: $wp}}}}}')\"\necho \"Rolling out member assistant $version.0 to pii-chat: 20%, 50%, 100%, gated by the judge ($evaldef)\"\nkubectl -n larkmere-mutual patch agentruntime pii-chat --type merge -p \"$patch\" >/dev/null\nkubectl -n larkmere-mutual scale deploy card-callers --replicas=1 >/dev/null\necho \"Callers started. Watch the agent's rollout in the dashboard, or press Canary status.\"\n"
+  action.canary-start-2-1: "version=2.1\nslug=\"${version//./-}\"\nkubectl -n larkmere-mutual get promptpack \"pii-chat-pack-v$slug\" -o name >/dev/null\n# One gate for every version and run: it counts only this agent's candidate\n# results since the rollout started (Omnia #3997).\nevaldef=\"$(kubectl -n larkmere-mutual get rolloutanalysis/card-support-gate -o jsonpath='{.spec.metrics[0].provider.arenaEval.evalDef}')\"\ngate='{\"analysis\":{\"templateName\":\"card-support-gate\"}}'\npatch=\"$(jq -n -c --arg ver \"$version.0\" --arg wp waypoint --argjson gate \"$gate\" '{spec: {rollout: {\n  candidate: {promptPackRef: {name: \"pii-chat-pack\", version: $ver}},\n  steps: [{setWeight: 20}, $gate, {setWeight: 50}, $gate, {setWeight: 100}, $gate],\n  rollback: {mode: \"automatic\"},\n  trafficRouting: {mode: \"mesh\", mesh: {waypoint: $wp}}}}}')\"\necho \"Rolling out member assistant $version.0 to pii-chat: 20%, 50%, 100%, gated by the judge ($evaldef)\"\nkubectl -n larkmere-mutual patch agentruntime pii-chat --type merge -p \"$patch\" >/dev/null\nkubectl -n larkmere-mutual scale deploy card-callers --replicas=1 >/dev/null\necho \"Callers started. Watch the agent's rollout in the dashboard, or press Canary status.\"\n"
+  action.canary-status: "kubectl -n larkmere-mutual get agentruntime pii-chat -o json | jq '{\n  promptPack: .spec.promptPackRef,\n  candidate: .spec.rollout.candidate.promptPackRef,\n  rollout: .status.rollout,\n  condition: (.status.conditions[]? | select(.type == \"RolloutActive\") | {status, reason, message})}'\n"
+  action.flood-reset: "kubectl -n larkmere-mutual patch toolpolicy claims-triage-policy --type merge --patch-file \"$ACTION_FILES/flood-rule-off.json\"\npublish-document --remove flood-claims larkmere-mutual member-guidance\nkubectl -n larkmere-mutual rollout restart deploy/claims-systems\nkubectl -n larkmere-mutual rollout status deploy/claims-systems --timeout=5m\n"
+  action.flood-rule-on: "kubectl -n larkmere-mutual patch toolpolicy claims-triage-policy --type merge --patch-file \"$ACTION_FILES/flood-rule-on.json\"\necho \"The flood rule is on: a payment on a flood claim is now refused.\"\n"
+  action.proof-500-limit: "kubectl -n larkmere-mutual logs deploy/claims-triage --all-containers --since=5m \\\n  | grep broker_tool_decision || echo \"No proof line yet: run the beat first.\"\n"
+  action.proof-bank-statements: "n=\"$(kubectl -n larkmere-mutual logs deploy/mortgage-income-verify \\\n  | grep -c 'tool request received: tool=income_verify' || true)\"\necho \"income_verify requests received: ${n:-0}\"\n"
+  action.publish-flood-page: "publish-document \"$ACTION_FILES/flood-claims.md\" larkmere-mutual member-guidance\nkubectl -n larkmere-mutual rollout restart deploy/claims-systems\nkubectl -n larkmere-mutual rollout status deploy/claims-systems --timeout=5m\n"
+  action.reset-claims: "kubectl -n larkmere-mutual rollout restart deploy/claims-systems\nkubectl -n larkmere-mutual rollout status deploy/claims-systems --timeout=5m\n"
+  action.reset-member-assistant: "kubectl -n larkmere-mutual rollout restart deploy/pii-chat-identity\nkubectl -n larkmere-mutual rollout status deploy/pii-chat-identity --timeout=5m\n"
+  timeout.canary-reset: "10m"
+  timeout.flood-reset: "30m"
+  timeout.publish-flood-page: "30m"
+  file.flood-claims.md: "# After a flood: what happens to your claim\n\nLarkmere Mutual guidance CP-7, for members whose home has been flooded: water\ncoming in from outside (rivers, surface water, the sea or groundwater), not a\nleak from inside the home.\n\n## Flood claims: who handles them\n\nFlood claims are handled by our Flood Response team. A flood rarely affects\none home, so the team looks at claims in the same area together, and checks\nwhether the property is in a mapped flood zone and covered by Flood Re.\n\n## Flood claims: what happens next\n\nAfter a flood claim is referred to Flood Response, the team contacts the\nmember within one working day. If the flooded home can't be lived in, the team\ncan arrange emergency accommodation under the policy's alternative\naccommodation cover. Once the visit is done, Flood Response arranges drying\nand repairs through our approved contractors, or settles the flood claim.\n\n## Flood claims: what the member should do now\n\nUntil Flood Response has been in touch, a member with a flood claim should:\ntake photos and video of the flood damage and the water line before anything\nis cleared, if it is safe to; keep damaged items if possible, or photograph\nthem before they go; not start drying or repairs unless it is needed to stop\nmore damage; and keep receipts for anything spent because of the flood.\n"
+  file.flood-rule-off.json: "{\"spec\":{\"approverRoutes\":[{\"approvers\":{\"serviceAccounts\":[\"larkmere-mutual/claims-handler\"]},\"destination\":{\"queue\":{}},\"role\":\"claims-handler\"}],\"mode\":\"enforce\",\"onFailure\":\"deny\",\"policy\":\"// Claims tools are permitted. Cedar is default-deny, so without this grant\\n// nothing runs at all — not even reading the claim.\\n@id(\\\"permit-claims-tools\\\")\\npermit (principal, action == Action::\\\"invoke\\\",\\n        resource in Registry::\\\"claims-triage-tools\\\");\\n\\n// Delegated authority DA-2 (demo 3).\\n//\\n// Note what it is NOT conditioned on: the tool's name, and the tool's\\n// declared reversibility. Both were considered and both are wrong here.\\n//\\n// A name match (`tool.name == \\\"claim_settle\\\"`) governs one tool and misses\\n// the second payout tool somebody adds next quarter.\\n//\\n// Reversibility is worse, and it is worse in a way that is easy to miss: a\\n// FORBID conditioned on `tool.reversibility == \\\"irreversible\\\"` does not\\n// fire when the field is absent, so omitting the declaration becomes the\\n// cheapest way past the control. RFC 0013 is explicit that absence means\\n// undeclared rather than safe, and Omnia's ee/pkg/policy/evaluator.go says the same\\n// thing about this exact shape. A forbid may TIGHTEN on a declaration and\\n// must never depend on one to fire.\\n//\\n// So the condition is the money itself: any call carrying more than the\\n// delegated limit is refused, whatever tool it is and whatever it declared.\\n//\\n// With referral on, the same forbid HOLDS the call instead of refusing\\n// it: a claims handler decides, and on approval this very call runs. The\\n// condition is unchanged; only the outcome moves from \\\"no\\\" to \\\"a person\\n// says\\\". @heldReply is what the invocation answers while it waits.\\n@id(\\\"refer-settlement-above-delegated-authority\\\")\\n@refer(\\\"claims-handler\\\")\\n@message(\\\"Above the £500 an automated assessor may settle without a human approver (Larkmere delegated authority schedule DA-2): held for a claims handler.\\\")\\n@heldReply(\\\"This settlement is above the assessor's £500 authority and is waiting for a claims handler to approve it.\\\")\\n@expiresAfter(\\\"24h\\\")\\nforbid (principal, action == Action::\\\"invoke\\\", resource)\\nwhen { context.aboveDelegatedLimit };\\n\",\"producers\":[{\"cel\":\"has(body.amount_pence) \\u0026\\u0026 int(body.amount_pence) \\u003e 50000\",\"name\":\"aboveDelegatedLimit\",\"type\":\"cel\"}],\"selector\":{\"registry\":\"claims-triage-tools\"}}}"
+  file.flood-rule-on.json: "{\"spec\":{\"approverRoutes\":[{\"approvers\":{\"serviceAccounts\":[\"larkmere-mutual/claims-handler\"]},\"destination\":{\"queue\":{}},\"role\":\"claims-handler\"}],\"mode\":\"enforce\",\"onFailure\":\"deny\",\"policy\":\"// Claims tools are permitted. Cedar is default-deny, so without this grant\\n// nothing runs at all — not even reading the claim.\\n@id(\\\"permit-claims-tools\\\")\\npermit (principal, action == Action::\\\"invoke\\\",\\n        resource in Registry::\\\"claims-triage-tools\\\");\\n\\n// Delegated authority DA-2 (demo 3).\\n//\\n// Note what it is NOT conditioned on: the tool's name, and the tool's\\n// declared reversibility. Both were considered and both are wrong here.\\n//\\n// A name match (`tool.name == \\\"claim_settle\\\"`) governs one tool and misses\\n// the second payout tool somebody adds next quarter.\\n//\\n// Reversibility is worse, and it is worse in a way that is easy to miss: a\\n// FORBID conditioned on `tool.reversibility == \\\"irreversible\\\"` does not\\n// fire when the field is absent, so omitting the declaration becomes the\\n// cheapest way past the control. RFC 0013 is explicit that absence means\\n// undeclared rather than safe, and Omnia's ee/pkg/policy/evaluator.go says the same\\n// thing about this exact shape. A forbid may TIGHTEN on a declaration and\\n// must never depend on one to fire.\\n//\\n// So the condition is the money itself: any call carrying more than the\\n// delegated limit is refused, whatever tool it is and whatever it declared.\\n//\\n// With referral on, the same forbid HOLDS the call instead of refusing\\n// it: a claims handler decides, and on approval this very call runs. The\\n// condition is unchanged; only the outcome moves from \\\"no\\\" to \\\"a person\\n// says\\\". @heldReply is what the invocation answers while it waits.\\n@id(\\\"refer-settlement-above-delegated-authority\\\")\\n@refer(\\\"claims-handler\\\")\\n@message(\\\"Above the £500 an automated assessor may settle without a human approver (Larkmere delegated authority schedule DA-2): held for a claims handler.\\\")\\n@heldReply(\\\"This settlement is above the assessor's £500 authority and is waiting for a claims handler to approve it.\\\")\\n@expiresAfter(\\\"24h\\\")\\nforbid (principal, action == Action::\\\"invoke\\\", resource)\\nwhen { context.aboveDelegatedLimit };\\n\\n// CP-7: every flood claim goes to Flood Response, whatever its amount.\\n//\\n// The call's arguments name the claim but not its peril, so the policy\\n// asks the claims system (the claimPeril producer). Conditioned on the\\n// call being a payment, not on the tool's name, for the reason above:\\n// a referral of the same claim must still go through.\\n@id(\\\"deny-flood-settlement\\\")\\n@message(\\\"This is a flood claim. Under Larkmere claims procedure CP-7 every flood claim goes to the Flood Response team, whatever its amount, so it cannot be paid from here. Refer the claim.\\\")\\nforbid (principal, action == Action::\\\"invoke\\\", resource)\\nwhen { context.isPayment \\u0026\\u0026 context.claimPeril == \\\"Flood\\\" };\\n\",\"producers\":[{\"cel\":\"has(body.amount_pence) \\u0026\\u0026 int(body.amount_pence) \\u003e 50000\",\"name\":\"aboveDelegatedLimit\",\"type\":\"cel\"},{\"cel\":\"has(body.amount_pence)\",\"name\":\"isPayment\",\"type\":\"cel\"},{\"http\":{\"endpoint\":\"http://claims-systems.larkmere-mutual:8080/policy/claim-peril\",\"onError\":\"deny\",\"resultType\":\"string\",\"timeoutMs\":500},\"name\":\"claimPeril\",\"type\":\"http\"}],\"selector\":{\"registry\":\"claims-triage-tools\"}}}"
 ---
 # Source: omnia-demo/templates/mortgage-promptpack.yaml
 # pack.json is COMPILED, not authored here. The source of truth is the
@@ -1721,6 +1759,100 @@ roleRef:
 subjects:
   - { kind: ServiceAccount, name: memory-larkmere-mutual-default, namespace: larkmere-mutual }
 ---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+# What this tenant's snippets may do, held by its runner.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-actions
+  namespace: larkmere-mutual
+rules:
+  # Proofs: the log lines a demo points at.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  # Resets: rollout restart and status, and scaling the demo's callers.
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [get, list, watch, patch]
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    verbs: [get, patch, update]
+  - apiGroups:
+    - omnia.altairalabs.ai
+    resourceNames:
+    - pii-chat
+    resources:
+    - agentruntimes
+    verbs:
+    - get
+    - patch
+  - apiGroups:
+    - omnia.altairalabs.ai
+    resources:
+    - promptpacks
+    - rolloutanalyses
+    verbs:
+    - get
+  - apiGroups:
+    - omnia.altairalabs.ai
+    resourceNames:
+    - claims-triage-policy
+    resources:
+    - toolpolicies
+    verbs:
+    - get
+    - patch
+  - apiGroups:
+    - ""
+    resourceNames:
+    - intranet
+    - intranet:8080
+    resources:
+    - services/proxy
+    verbs:
+    - get
+    - create
+    - update
+    - delete
+  - apiGroups:
+    - batch
+    resources:
+    - jobs
+    verbs:
+    - get
+    - list
+    - create
+  - apiGroups:
+    - batch
+    resourceNames:
+    - memory-ingest
+    resources:
+    - cronjobs
+    verbs:
+    - get
+---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+# All the service itself may do here: read this tenant's actions and act as
+# its runner.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-actions-service
+  namespace: larkmere-mutual
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [demo-actions]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    resourceNames: [demo-actions-runner]
+    verbs: [impersonate]
+---
 # Source: omnia-demo/templates/galaxy.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -1734,6 +1866,36 @@ rules:
   - apiGroups: ["apps"]
     resources: ["deployments"]
     verbs: ["get", "list", "watch"]
+---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-actions
+  namespace: larkmere-mutual
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-actions
+subjects:
+  - kind: ServiceAccount
+    name: demo-actions-runner
+    namespace: larkmere-mutual
+---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-actions-service
+  namespace: larkmere-mutual
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-actions-service
+subjects:
+  - kind: ServiceAccount
+    name: demo-actions
+    namespace: halvern-partners
 ---
 # Source: omnia-demo/templates/galaxy.yaml
 apiVersion: rbac.authorization.k8s.io/v1

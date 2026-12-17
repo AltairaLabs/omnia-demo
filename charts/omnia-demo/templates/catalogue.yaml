@@ -2,6 +2,11 @@
 {{- $ns := .Values.namespace }}
 {{- $c := .Values.catalogue }}
 {{- $path := trimSuffix "/" $c.path }}
+{{- /* The demo actions service (demo-actions.yaml) is one more proxied site. */}}
+{{- $proxies := $c.proxies | default list }}
+{{- if .Values.actions.service.enabled }}
+{{- $proxies = append $proxies (dict "path" (printf "%s/run" $path) "upstream" (printf "http://demo-actions.%s.svc.cluster.local:8080" $ns)) }}
+{{- end }}
 # A static page describing every demo tenant and its demos, served at
 # <dashboard host><catalogue.path>/ behind the dashboard's own sign-in: the
 # browser sends the dashboard's session cookie to every path on that host, so
@@ -42,7 +47,7 @@ data:
         add_header Cache-Control "no-store" always;
         add_header X-Content-Type-Options nosniff always;
       }
-      {{- range $i, $p := $c.proxies }}
+      {{- range $i, $p := $proxies }}
       {{- $pp := trimSuffix "/" $p.path }}
       # {{ $pp }}/ -> {{ $p.upstream }}, behind the same sign-in. Absolute paths
       # the site uses are rewritten under the prefix (rewrites), and its
@@ -108,7 +113,7 @@ spec:
     metadata:
       labels: { app.kubernetes.io/name: demo-catalogue }
       annotations:
-        checksum/content: {{ printf "%s%s" (.Files.Get "files/catalogue/index.html") (toJson $c) | sha256sum }}
+        checksum/content: {{ printf "%s%s%t" (.Files.Get "files/catalogue/index.html") (toJson $c) .Values.actions.service.enabled | sha256sum }}
     spec:
       automountServiceAccountToken: false
       securityContext:

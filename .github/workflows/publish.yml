@@ -11,6 +11,8 @@ on:
       - services/personal-agent/**
       - services/sharepoint-adapter/**
       - services/demo-sites/**
+      - services/demo-actions/**
+      - hack/publish-document.sh
       - services/analyst-sandbox/**
       - demos/grid-site-agent/**
       - charts/omnia-demo/files/arena/grid-site-agent-pack.json
@@ -60,6 +62,11 @@ jobs:
             context: services/analyst-sandbox
             file: services/analyst-sandbox/Dockerfile
             image: ghcr.io/altairalabs/omnia-demo-analyst-sandbox
+          # Runs the demo actions tenants declare, from the catalogue's buttons.
+          - name: demo-actions
+            context: .
+            file: services/demo-actions/Dockerfile
+            image: ghcr.io/altairalabs/omnia-demo-demo-actions
           # Wrenmoor Energy's on-site agent: runs at the site, dials home.
           - name: grid-site-agent
             context: .
