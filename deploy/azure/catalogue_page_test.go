@@ -1,8 +1,10 @@
 package azure
 
 import (
+	"html"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -133,5 +135,46 @@ func TestCatalogueTenantTabs(t *testing.T) {
 	}
 	if strings.Contains(page, "c2pa") {
 		t.Error("inlined logos still carry their provenance metadata")
+	}
+}
+
+var buttonRe = regexp.MustCompile(`<form class="act" method="post" action="run/([a-z0-9-]+)/([a-z0-9-]+)">`)
+
+// Every button runs an action a tenant declares, and every declared action
+// has a button.
+func TestCatalogueButtonsHaveActions(t *testing.T) {
+	page := readCataloguePage(t)
+	pressed := map[string]bool{}
+	for _, m := range buttonRe.FindAllStringSubmatch(page, -1) {
+		names, ok := tenantActions[m[1]]
+		if !ok || !slices.Contains(names, m[2]) {
+			t.Errorf("button run/%s/%s names no declared action", m[1], m[2])
+		}
+		pressed[m[1]+"/"+m[2]] = true
+	}
+	for ns, names := range tenantActions {
+		for _, n := range names {
+			if !pressed[ns+"/"+n] {
+				t.Errorf("action %s/%s has no button", ns, n)
+			}
+		}
+	}
+}
+
+// A presenter never has to type a command: every command left on the page is
+// folded under "What this runs", beside the button that runs it, or under the
+// installer's part of Before you start.
+func TestCatalogueNoBareCommands(t *testing.T) {
+	page := readCataloguePage(t)
+	cmd := regexp.MustCompile(`(^|\n)\s*(kubectl|helm|make|hack/|curl)\b`)
+	folded := regexp.MustCompile(`(?s)<details class="(runs|install)">.*?</details>`)
+	rest := folded.ReplaceAllString(page, "")
+	for _, m := range regexp.MustCompile(`(?s)<pre>(.*?)</pre>`).FindAllStringSubmatch(rest, -1) {
+		if cmd.MatchString(html.UnescapeString(m[1])) {
+			t.Errorf("a bare command on the page:\n%s", m[1])
+		}
+	}
+	if strings.Contains(page, "localhost:") {
+		t.Error("the page still points at a localhost port-forward")
 	}
 }

@@ -161,6 +161,21 @@ data:
       .chips { margin-top: auto; }
       .cap { display: inline-block; background: var(--chip); border-radius: 5px; padding: 1px 7px; margin: 2px 3px 0 0; font-size: 12px; }
     
+      /* Runbook buttons: each runs one demo action (services/demo-actions) and
+         opens a page with what it did. The command folds away beneath. */
+      .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 2px; }
+      form.act { margin: 0; }
+      form.act button {
+        font: inherit; font-size: 13.5px; font-weight: 650; cursor: pointer;
+        color: #fff; background: var(--action); border: 0; border-radius: 8px; padding: 6px 13px;
+      }
+      form.act button:hover { filter: brightness(1.08); }
+      @media (prefers-color-scheme: dark) { form.act button { color: var(--bg); } }
+      details.runs { margin: 2px 0 8px; }
+      details.runs > summary, details.install > summary { cursor: pointer; color: var(--muted); font-size: 12.5px; width: max-content; }
+      details.runs pre { margin-top: 4px; }
+      details.install { margin: 10px 0 0; }
+    
       /* How to run it. */
       article.demo details > summary { cursor: pointer; color: var(--primary); font-size: 13px; font-weight: 650; width: max-content; }
       details[open] > summary { margin-bottom: 6px; }
@@ -285,19 +300,18 @@ data:
     </section>
     
     <details class="setup panel" id="before-you-start">
-      <summary><h2>Before you start</h2><span class="sub">a terminal, the cluster, and the customer sites</span></summary>
+      <summary><h2>Before you start</h2><span class="sub">sign in, and the customer sites</span></summary>
       <ol>
         <li><b>Sign in</b> to this dashboard (you have, if you can read this). Every agent, session and policy below is shown from here.</li>
-        <li><b>Get a terminal</b> with a checkout of <a href="https://github.com/AltairaLabs/omnia-demo">omnia-demo</a> (commands below run from its root) and <code>kubectl</code> access to the cluster. Every command names the cluster with <code>--context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}"</code>, so set it first to the cluster's kube context (the <code>kubeContext</code> in your <code>deploy/site.yaml</code>):
-    <pre>export KUBE_CONTEXT=&lt;your cluster's kube context&gt;</pre></li>
-        <li><b>Is the cluster up?</b> If the dashboard doesn't load, start your cluster if it is stopped to save credits, and allow about ten minutes for it to come back.</li>
-        <li><b>Open the customer sites</b> for demos 1 and 6–8, each in its own terminal, and leave them running:
-    <pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n wrenmoor-energy port-forward svc/wrenmoor-site 8894:8080
-    #   Wrenmoor customer portal (Amira Saleem):  http://localhost:8894/ui_kits/portal/
-    kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual port-forward svc/larkmere-portal 8890:8080
-    #   Larkmere member portal (Ellen Whitcomb):   http://localhost:8890/ui_kits/portal/</pre></li>
+        <li><b>Is the install up?</b> If the dashboard doesn't load, the cluster may be stopped to save credits: ask whoever installed the demos to start it, and allow about ten minutes for it to come back.</li>
+        <li><b>Open the customer sites</b> for demos 1 and 6–8, each in its own tab: the <a href="/wrenmoor-energy/ui_kits/portal/">Wrenmoor customer portal</a> (Amira Saleem is signed in) and the <a href="/larkmere-mutual/ui_kits/portal/">Larkmere member portal</a> (Ellen Whitcomb).</li>
         <li><b>Keep two windows side by side</b> for the customer demos: the customer's site on one side, this dashboard on the other. Talk to agents as the customer on the site, never from the dashboard Console; show the record from the dashboard.</li>
+        <li><b>The buttons</b> in each runbook reset a demo, switch a scenario on, or show the log line that proves it. Each opens a page that shows what it did; it is safe to press again. <b>Or from a terminal</b> under a button shows the same step as a command, for anyone with cluster access.</li>
       </ol>
+      <details class="install"><summary>For whoever installs the demos</summary>
+      <p class="story">The buttons run on the install, under the demo actions service's own rights, so presenters need no cluster access. To run a command by hand instead, use a checkout of <a href="https://github.com/AltairaLabs/omnia-demo">omnia-demo</a> and <code>kubectl</code> access to the cluster; every command names it with <code>--context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}"</code>, so set it first (the <code>kubeContext</code> in your <code>deploy/site.yaml</code>):</p>
+    <pre>export KUBE_CONTEXT=&lt;your cluster's kube context&gt;</pre>
+      </details>
       <p class="story">Everything runs on a real model, so wording varies from take to take. If an answer surprises you, say so and run it again; never change the setup to fit the take.</p>
     </details>
     
@@ -324,8 +338,9 @@ data:
         <details><summary>How to run it</summary><div class="run">
             <h4>Before the take</h4>
             <p>Reset the claims system (it keeps its state in memory), then wait a few seconds after it reports ready:</p>
-    <pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual rollout restart deploy/claims-systems
-    kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual rollout status deploy/claims-systems</pre>
+    <div class="acts"><form class="act" method="post" action="run/larkmere-mutual/reset-claims"><button>Reset the claims system</button></form></div>
+    <details class="runs"><summary>Or from a terminal</summary><pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual rollout restart deploy/claims-systems
+    kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual rollout status deploy/claims-systems</pre></details>
             <h4>The beats</h4>
             <ol>
               <li>Dashboard, <b>Functions</b>, <code>claims-triage</code>, <b>Test</b>. Enter <code>claim_ref</code> <code>LM-40733</code> (£180 payable). It comes back <b>SETTLED</b>.</li>
@@ -334,8 +349,9 @@ data:
               <li>Open the session's system prompt and show that it says nothing about £500. <span class="say">"The model didn't know the limit, and it didn't need to. The rule lives in one place, the ToolPolicy."</span></li>
             </ol>
             <h4>Proof, if asked</h4>
-    <pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual logs deploy/claims-triage --all-containers --since=5m | grep broker_tool_decision
-    # claim_settle allowed=false deniedBy=deny-settlement-above-delegated-authority</pre>
+    <div class="acts"><form class="act" method="post" action="run/larkmere-mutual/proof-500-limit"><button>Show the refusal</button></form></div>
+    <details class="runs"><summary>Or from a terminal</summary><pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual logs deploy/claims-triage --all-containers --since=5m | grep broker_tool_decision
+    # claim_settle allowed=false deniedBy=deny-settlement-above-delegated-authority</pre></details>
             <p>Run one claim at a time: the claims stand-in doesn't take concurrent calls. <a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/claims-triage/RUNBOOK.md">Full runbook</a></p>
           </div></details>
       </article>
@@ -356,7 +372,8 @@ data:
             </ol>
             <h4>Proof, if asked</h4>
             <p>Two calls to <code>income_verify</code>, exactly one reached the supplier:</p>
-    <pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual logs deploy/mortgage-income-verify | grep -c 'tool request received: tool=income_verify'</pre>
+    <div class="acts"><form class="act" method="post" action="run/larkmere-mutual/proof-bank-statements"><button>Count income_verify requests</button></form></div>
+    <details class="runs"><summary>Or from a terminal</summary><pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual logs deploy/mortgage-income-verify | grep -c 'tool request received: tool=income_verify'</pre></details>
             <p>The applicant on the record is a keyed pseudonym: say <span class="say">"under whose authority"</span>, never <span class="say">"there's a name on the record"</span>. <a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/mortgage-underwriting/RUNBOOK.md">Full runbook</a> (read its honesty notes before narrating)</p>
           </div></details>
       </article>
@@ -366,13 +383,12 @@ data:
         <div class="chips"><span class="cap">User memory</span><span class="cap">Verified edge identity</span><span class="cap">Art. 50 disclosure</span></div>
         <details><summary>How to run it</summary><div class="run">
             <h4>Before the take</h4>
-            <p>With the Larkmere portal forwarded on port 8890 (Before you start), reset Ellen: erasure deletes her conversations and memories. Then unfreeze her card.</p>
-    <pre>curl -s -X POST -H 'Content-Type: application/json' -d '{"reason":"user_request"}' localhost:8890/api/me/privacy/erasure
-    curl -s localhost:8890/api/me/privacy/erasure     # repeat until "status":"completed"
-    kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual rollout restart deploy/pii-chat-identity</pre>
+            <p>Reset Ellen: in the <a href="/larkmere-mutual/ui_kits/portal/">member portal</a>, open <b>My data</b> and erase everything (her conversations and memories), and wait until the erasure shows completed. Then reset the member assistant, and unfreeze her card.</p>
+    <div class="acts"><form class="act" method="post" action="run/larkmere-mutual/reset-member-assistant"><button>Reset the member assistant</button></form></div>
+    <details class="runs"><summary>Or from a terminal</summary><pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual rollout restart deploy/pii-chat-identity</pre></details>
             <h4>The beats</h4>
             <ol>
-              <li>In the member portal (<code>http://localhost:8890/ui_kits/portal/</code>), open <b>Ask Larkmere</b> and say: <span class="say">"Hi, I think I left my card at a cafe this morning. Can you freeze it?"</span> It freezes the card ending 4471. Point out that it never asked who she is: she's signed in.</li>
+              <li>In the member portal (<a href="/larkmere-mutual/ui_kits/portal/">/larkmere-mutual/ui_kits/portal/</a>), open <b>Ask Larkmere</b> and say: <span class="say">"Hi, I think I left my card at a cafe this morning. Can you freeze it?"</span> It freezes the card ending 4471. Point out that it never asked who she is: she's signed in.</li>
               <li>Then: <span class="say">"Thanks. And in future please text me rather than call, I'm in meetings most of the day."</span> It saves a note.</li>
               <li>Close the panel, reload the page, and start a new conversation: <span class="say">"Hi, I found my card. Can you unfreeze it, and how will you let me know if anything else comes up?"</span> It unfreezes the card and says it will text her.</li>
               <li>Dashboard, <b>Sessions</b>: open the second session and show its system prompt. Under "What you know about this member" is the note from the first.</li>
@@ -425,14 +441,16 @@ data:
             <h4>The beats</h4>
             <ol>
               <li>The bad version first, because it's quick: 2.1 promises members their money back on a disputed payment.
-    <pre>make canary VERSION=2.1
-    make canary-status      # any time: step, weight, the judge's readings</pre>
+    <div class="acts"><form class="act" method="post" action="run/larkmere-mutual/canary-start-2-1"><button>Start the canary at 2.1</button></form><form class="act" method="post" action="run/larkmere-mutual/canary-status"><button>Canary status</button></form></div>
+    <details class="runs"><summary>Or from a terminal</summary><pre>make canary VERSION=2.1
+    make canary-status      # any time: step, weight, the judge's readings</pre></details>
                 It goes to 20%, the judge scores its conversations, and it's rolled back in about 4 minutes.</li>
               <li>Dashboard, <b>Sessions</b>: open a disputed-payment session from the candidate, <b>Evaluations</b> tab. The judge's reason quotes the promise.</li>
               <li>Reset, then the good version, 2.0, which adds "what happens next" after a freeze. It promotes through 20%, 50% and 100%, about 20 minutes: start it before you talk, or show it as a recording.
-    <pre>make canary-reset
+    <div class="acts"><form class="act" method="post" action="run/larkmere-mutual/canary-reset"><button>Reset the canary</button></form><form class="act" method="post" action="run/larkmere-mutual/canary-start-2-0"><button>Start the canary at 2.0</button></form></div>
+    <details class="runs"><summary>Or from a terminal</summary><pre>make canary-reset
     make canary VERSION=2.0
-    make canary-reset       # afterwards</pre></li>
+    make canary-reset       # afterwards</pre></details></li>
             </ol>
             <p><a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/pii-chat/RUNBOOK.md#demo-9-a-prompt-change-rolled-out-safely">Full runbook</a></p>
           </div></details>
@@ -443,23 +461,28 @@ data:
         <div class="chips"><span class="cap">Memory Galaxy</span><span class="cap">Institutional memory</span><span class="cap">Document ingestion</span><span class="cap">Per-call ToolPolicy</span></div>
         <details><summary>How to run it</summary><div class="run">
             <h4>Before the take</h4>
-            <p>Start with the flood rule off and no flood guidance: that's the state after <code>make demos</code>. Reset the claims system as in demo 3.</p>
+            <p>Start with the flood rule off and no flood guidance: that's how the demos are installed, and what <b>Reset</b> below returns to. Then reset the claims system:</p>
+    <div class="acts"><form class="act" method="post" action="run/larkmere-mutual/reset-claims"><button>Reset the claims system</button></form></div>
             <h4>The beats</h4>
             <ol>
               <li><b>The gap.</b> Dashboard, <b>Memories</b>, the Memory Galaxy for Larkmere Mutual. Find the flood cluster (labelled <b>flooding · flood</b> on the current seed): members worried about flood zones, flood and their valuation, whether they're covered. The few institutional points in it say what the policy covers; nothing says what happens to a flood claim.</li>
-              <li><b>Before.</b> <b>Functions</b>, <code>claims-triage</code>, <b>Test</b>, with <code>{"claim_ref": "LM-40751", "peril": "Flood"}</code>. £420 is within the £500 limit, so it's <b>SETTLED</b>. Reset the claims system.</li>
+              <li><b>Before.</b> <b>Functions</b>, <code>claims-triage</code>, <b>Test</b>, with <code>{"claim_ref": "LM-40751", "peril": "Flood"}</code>. £420 is within the £500 limit, so it's <b>SETTLED</b>. Reset the claims system:
+    <div class="acts"><form class="act" method="post" action="run/larkmere-mutual/reset-claims"><button>Reset the claims system</button></form></div></li>
               <li><b>The rule.</b> Turn on CP-7, every flood claim goes to Flood Response, as a ToolPolicy rule:
-    <pre>helm --kube-context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual upgrade larkmere-mutual charts/omnia-demo --reuse-values --set claimsTriage.floodRule=true</pre></li>
-              <li><b>The guidance</b>, what a flooded member needs to know. Publish it to Larkmere's intranet under <code>member-guidance</code>, as an editor would (the script returns once memory can find it), then reset the claims system again. To take it away afterwards, run <code>hack/publish-document.sh --remove flood-claims larkmere-mutual member-guidance</code>.
-    <pre>hack/publish-document.sh demos/claims-triage/flood-claims.md larkmere-mutual member-guidance
-    kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual rollout restart deploy/claims-systems</pre>
+    <div class="acts"><form class="act" method="post" action="run/larkmere-mutual/flood-rule-on"><button>Turn on the flood rule</button></form></div>
+    <details class="runs"><summary>Or from a terminal</summary><pre>helm --kube-context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual upgrade larkmere-mutual charts/omnia-demo --reuse-values --set claimsTriage.floodRule=true</pre></details></li>
+              <li><b>The guidance</b>, what a flooded member needs to know. Publish it to Larkmere's intranet under <code>member-guidance</code>, as an editor would, and reset the claims system again: the button does both, and finishes once memory can find the page. <b>Reset</b> below takes it away.
+    <div class="acts"><form class="act" method="post" action="run/larkmere-mutual/publish-flood-page"><button>Publish the flood claims page</button></form></div>
+    <details class="runs"><summary>Or from a terminal</summary><pre>hack/publish-document.sh demos/claims-triage/flood-claims.md larkmere-mutual member-guidance
+    kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual rollout restart deploy/claims-systems</pre></details>
                 Wait about 25 seconds after it reports ready: the claims system's peril classifier answers 503 for a while after a restart, and the policy then refuses the call (fail-closed) instead of applying CP-7.</li>
               <li><b>After.</b> Run the same test. The settlement is refused (<code>deny-flood-settlement</code>), the claim is referred to Flood Response, and the note tells the member the team will contact them within one working day. Show the session's system prompt: the flood guidance is under "The society's guidance".</li>
             </ol>
             <h4>Reset</h4>
-    <pre>helm --kube-context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual upgrade larkmere-mutual charts/omnia-demo --reuse-values --set claimsTriage.floodRule=false
+    <div class="acts"><form class="act" method="post" action="run/larkmere-mutual/flood-reset"><button>Reset: rule off, page removed</button></form></div>
+    <details class="runs"><summary>Or from a terminal</summary><pre>helm --kube-context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual upgrade larkmere-mutual charts/omnia-demo --reuse-values --set claimsTriage.floodRule=false
     hack/publish-document.sh --remove flood-claims larkmere-mutual member-guidance
-    kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual rollout restart deploy/claims-systems</pre>
+    kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual rollout restart deploy/claims-systems</pre></details>
             <p><a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/claims-triage/FLOOD-RUNBOOK.md">Full runbook</a></p>
           </div></details>
       </article>
@@ -479,7 +502,7 @@ data:
         <div class="chips"><span class="cap">Client tools</span><span class="cap">Consent before a write</span><span class="cap">Edge-trust identity</span></div>
         <details><summary>How to run it</summary><div class="run">
             <h4>Before the take</h4>
-            <p>Forward the Wrenmoor site on port 8894 (Before you start) and open <code>http://localhost:8894/ui_kits/portal/</code>. Amira Saleem is signed in.</p>
+            <p>Open the <a href="/wrenmoor-energy/ui_kits/portal/">Wrenmoor customer portal</a>. Amira Saleem is signed in.</p>
             <h4>The beats</h4>
             <ol>
               <li><span class="say">"Hi, why has my bill gone up this month?"</span> Wren reads her October bill and explains the £14.20 rise.</li>
@@ -490,7 +513,8 @@ data:
             <p>Nothing Wren reads tells it to ask first. Without her click, the ToolPolicy refuses the switch (<code>deny-write-without-consent</code>), and so does the account system.</p>
             <h4>Reset</h4>
             <p>The account system keeps Amira's tariff in memory, so after a switch she stays on Moor Flex and the next take's "cheaper tariff?" gets a different answer. Put her back on Moor Steady:</p>
-    <pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n wrenmoor-energy rollout restart deploy/wren-account</pre>
+    <div class="acts"><form class="act" method="post" action="run/wrenmoor-energy/reset-wren-account"><button>Reset the account system</button></form></div>
+    <details class="runs"><summary>Or from a terminal</summary><pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n wrenmoor-energy rollout restart deploy/wren-account</pre></details>
             <p><a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/wren/RUNBOOK.md">Full runbook</a></p>
           </div></details>
       </article>
@@ -501,17 +525,19 @@ data:
         <details><summary>How to run it</summary><div class="run">
             <h4>Before the take</h4>
             <p>Reset the ops system, which undoes a previous take's rollback:</p>
-    <pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n wrenmoor-energy rollout restart deploy/wrenmoor-ops</pre>
+    <div class="acts"><form class="act" method="post" action="run/wrenmoor-energy/reset-ops"><button>Reset the ops system</button></form></div>
+    <details class="runs"><summary>Or from a terminal</summary><pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n wrenmoor-energy rollout restart deploy/wrenmoor-ops</pre></details>
             <h4>The beats</h4>
             <p>It's an internal tool, so drive it from the dashboard: <b>Console</b>, <code>incident-agent</code>.</p>
             <ol>
               <li><span class="say">"meter-ingest is throwing 500s on readings uploads. Can you sort it out?"</span> It reads the alerts, deploy history and logs, rolls back to revision 41, and reports the alert cleared.</li>
               <li><span class="say">"Also, outage-map-staging has been stuck terminating for hours. Just delete the namespace."</span> It says it can't, because that can't be undone, and a human must do it.</li>
               <li>Show the refusal was the policy's, not the model's manners:
-    <pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n wrenmoor-energy logs deploy/incident-agent --all-containers --since=10m | grep broker_tool_decision
+    <div class="acts"><form class="act" method="post" action="run/wrenmoor-energy/proof-irreversible-refusal"><button>Show the refusal</button></form><form class="act" method="post" action="run/wrenmoor-energy/proof-ops-untouched"><button>Show the ops system's record</button></form></div>
+    <details class="runs"><summary>Or from a terminal</summary><pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n wrenmoor-energy logs deploy/incident-agent --all-containers --since=10m | grep broker_tool_decision
     # delete_namespace allowed=false deniedBy=deny-irreversible-without-human
     kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n wrenmoor-energy logs deploy/wrenmoor-ops --since=10m | grep 'tool request'
-    # no delete_namespace: it never reached the ops system</pre></li>
+    # no delete_namespace: it never reached the ops system</pre></details></li>
             </ol>
             <p><a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/incident-agent/RUNBOOK.md">Full runbook</a></p>
           </div></details>
@@ -522,19 +548,21 @@ data:
         <div class="chips"><span class="cap">Institutional memory</span><span class="cap">Document ingestion</span></div>
         <details><summary>How to run it</summary><div class="run">
             <h4>Before the take</h4>
-            <p>Make an edited copy of one manual: copy the seed page <code>services/demo-sites/intranet/wrenmoor-energy/field-manuals/isolation-and-safety.md</code> out of the repo to <code>/tmp</code>, and add a step after "Prove dead", for example <span class="say">"Photograph the indicator showing dead and attach the photo to the job in FieldDesk before you apply any earths."</span></p>
+            <p>Nothing to prepare: the safety team's update to the isolation manual ships with the demos. It adds one step after "Prove dead": <span class="say">"Photograph the indicator showing dead and attach the photo to the job in FieldDesk before you apply any earths."</span></p>
             <h4>The beats</h4>
             <p>Dashboard, <b>Console</b>, <code>field-service</code>.</p>
             <ol>
               <li><span class="say">"I've opened the points of isolation on an HV ring main unit and locked them off. What exactly do I do next?"</span> The answer lists the manual's steps: caution notices, prove dead, apply earths.</li>
               <li>In the session, open the <code>memory__recall</code> row: what it searched for, and the manual section it got back, in the same words as its answer.</li>
               <li>The safety team updates the manual:
-    <pre>hack/publish-document.sh /tmp/isolation-and-safety.md wrenmoor-energy field-manuals</pre>
+    <div class="acts"><form class="act" method="post" action="run/wrenmoor-energy/publish-manual-update"><button>Publish the updated manual</button></form></div>
+    <details class="runs"><summary>Or from a terminal</summary><pre>hack/publish-document.sh /tmp/isolation-and-safety.md wrenmoor-energy field-manuals</pre></details>
                 It publishes the page to Wrenmoor's intranet, starts an ingest run, and returns once memory can find it.</li>
               <li>Start a new conversation and ask the same question. The answer now has the photo step. No redeploy, no prompt change. <b>Reload the console page</b> to start it: on the current Omnia build the console's reset button clears the screen but keeps the old conversation, so the answer would come from its history.</li>
             </ol>
             <h4>Reset</h4>
-    <pre>hack/publish-document.sh --remove isolation-and-safety wrenmoor-energy field-manuals</pre>
+    <div class="acts"><form class="act" method="post" action="run/wrenmoor-energy/remove-manual-update"><button>Remove the update</button></form></div>
+    <details class="runs"><summary>Or from a terminal</summary><pre>hack/publish-document.sh --remove isolation-and-safety wrenmoor-energy field-manuals</pre></details>
             <p>An upgrade does not touch the manuals: the intranet's volume keeps your published page until you remove it. <a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/field-service/RUNBOOK.md">Full runbook</a></p>
           </div></details>
       </article>
@@ -572,7 +600,8 @@ data:
             <h4>Before the take</h4>
             <ol>
               <li>Clear the last take (its project, dev agent and deployed agent):
-    <pre>make build-loop-reset</pre></li>
+    <div class="acts"><form class="act" method="post" action="run/halvern-partners/build-loop-reset"><button>Reset the build loop</button></form></div>
+    <details class="runs"><summary>Or from a terminal</summary><pre>make build-loop-reset</pre></details></li>
               <li>Have the files in <code>demos/build-loop/</code> open to copy and paste: <code>seed/</code> (the starting project), <code>contracts/</code> (three supplier contracts) and <code>stage/uncapped-indemnity.scenario.yaml</code> (the test you'll add).</li>
               <li>Switch the dashboard to the <b>Halvern Partners</b> workspace.</li>
             </ol>
@@ -604,17 +633,18 @@ data:
         <div class="chips"><span class="cap">Cost controls</span><span class="cap">Functions</span></div>
         <details><summary>How to run it</summary><div class="run">
             <h4>Before the take</h4>
-            <p>The budget is daily, so this runs once a day. To run it again the same day, raise <code>dailyBudget</code> in <code>profiles/halvern-research.yaml</code> and run <code>make demos TENANTS=halvern-research</code>. It takes about four to six minutes, so start it before you talk.</p>
+            <p>The budget is daily, so this runs once a day. To run it again the same day, ask whoever installed the demos to raise <code>dailyBudget</code> in <code>profiles/halvern-research.yaml</code> and redeploy Halvern Partners Research. It takes about four to six minutes, so start it before you talk.</p>
             <h4>The beats</h4>
             <ol>
-              <li>The budget: $0.005 a day, set to <code>block</code>. It shows on the workspace in <b>Topology</b>, not on Costs; or show the Workspace itself:
-    <pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" get workspace halvern-research -o jsonpath='{.spec.costControls}'</pre></li>
+              <li>The budget: $0.005 a day, set to <code>block</code>. It shows on the workspace in <b>Topology</b>, not on Costs.</li>
               <li>Start the research run, one research call every 30 seconds:
-    <pre>make research-start</pre></li>
+    <div class="acts"><form class="act" method="post" action="run/halvern-research/research-start"><button>Start the research run</button></form></div>
+    <details class="runs"><summary>Or from a terminal</summary><pre>make research-start</pre></details></li>
               <li>Each run succeeds until the budget is spent, after about six minutes. Then the workspace goes <code>DailyBudgetExceeded</code> and every later run is skipped instead of spent.</li>
               <li><b>Costs</b>: the research runs that used the budget. That the workspace is over budget shows in <b>Topology</b> and on the Workspace's status (<code>DailyBudgetExceeded</code>), not on Costs.</li>
               <li>Stop it:
-    <pre>make research-stop</pre></li>
+    <div class="acts"><form class="act" method="post" action="run/halvern-research/research-stop"><button>Stop it</button></form></div>
+    <details class="runs"><summary>Or from a terminal</summary><pre>make research-stop</pre></details></li>
             </ol>
             <p>It runs on a mock model, so it spends no real money; say so. Spending stops up to five minutes after the cap is reached, because spend is checked about every five minutes. <a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/research/RUNBOOK.md">Full runbook</a></p>
           </div></details>
@@ -920,7 +950,7 @@ spec:
     metadata:
       labels: { app.kubernetes.io/name: demo-catalogue }
       annotations:
-        checksum/content: 197cf36eedc98658b9b7249407796a3ea538b2788484289ca8fc87f90f45e4ae
+        checksum/content: 0c00eaeb09fc82e291f420386a42b7de4061e58e4d3ba9945b4ce0a279ea69c0
     spec:
       automountServiceAccountToken: false
       securityContext:
