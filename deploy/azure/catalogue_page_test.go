@@ -138,7 +138,7 @@ func TestCatalogueTenantTabs(t *testing.T) {
 	}
 }
 
-var buttonRe = regexp.MustCompile(`<form class="act" method="post" action="run/([a-z0-9-]+)/([a-z0-9-]+)">`)
+var buttonRe = regexp.MustCompile(`<form class="act" method="post"(?: target="demo-run")? action="run/([a-z0-9-]+)/([a-z0-9-]+)">`)
 
 // Every button runs an action a tenant declares, and every declared action
 // has a button.
@@ -176,5 +176,41 @@ func TestCatalogueNoBareCommands(t *testing.T) {
 	}
 	if strings.Contains(page, "localhost:") {
 		t.Error("the page still points at a localhost port-forward")
+	}
+}
+
+// A presenter follows the steps on this page while working in Omnia and the
+// customer sites, so every link that leaves the page opens in its own tab:
+// one tab for the dashboard, one per customer site, one for the buttons'
+// runs, and a new one for anything outside the install. Jumps within the
+// page stay put.
+func TestCatalogueLinksOpenInTheirOwnTab(t *testing.T) {
+	page := readCataloguePage(t)
+	body := page[strings.Index(page, "<body"):]
+	for _, m := range regexp.MustCompile(`<a [^>]*href="([^"]*)"[^>]*>`).FindAllStringSubmatch(body, -1) {
+		tag, href := m[0], m[1]
+		target := regexp.MustCompile(`target="([^"]*)"`).FindStringSubmatch(tag)
+		switch {
+		case strings.HasPrefix(href, "#"):
+			if target != nil {
+				t.Errorf("an in-page jump opens a tab: %s", tag)
+			}
+		case strings.HasPrefix(href, "http"):
+			if target == nil || target[1] != "_blank" || !strings.Contains(tag, `rel="noopener"`) {
+				t.Errorf("an outside link doesn't open a new tab: %s", tag)
+			}
+		case regexp.MustCompile(`^/(larkmere-mutual|wrenmoor-energy|halvern-partners|ellens-assistant)/`).MatchString(href):
+			site := strings.Split(href, "/")[1]
+			if target == nil || target[1] != site {
+				t.Errorf("a %s link doesn't open the %s tab: %s", site, site, tag)
+			}
+		default:
+			if target == nil || target[1] != "omnia" {
+				t.Errorf("a dashboard link doesn't open the Omnia tab: %s", tag)
+			}
+		}
+	}
+	if n, m := strings.Count(page, `<form class="act"`), strings.Count(page, `<form class="act" method="post" target="demo-run"`); n != m {
+		t.Errorf("%d of %d buttons don't run in the demo-run tab", n-m, n)
 	}
 }
