@@ -19,7 +19,7 @@ import (
 func inTree(edit, script string) string {
 	return `root="$(cd ../.. && pwd)"; d="$(mktemp -d)"; mkdir -p "$d/deploy/lib"
 cp ./*.sh "$d/deploy/lib/"; cp -R testdata/fakecloud "$d/deploy/fake"
-ln -s "$root/charts" "$d/charts"; ln -s "$root/profiles" "$d/profiles"
+ln -s "$root/charts" "$d/charts"; ln -s "$root/profiles" "$d/profiles"; ln -s "$root/brands" "$d/brands"
 yq e '` + edit + `' testdata/site-tenants.yaml > "$d/deploy/site.yaml"; export SITE="$d/deploy/site.yaml"
 cd "$d/deploy/lib"
 ` + script

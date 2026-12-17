@@ -228,3 +228,72 @@ a service group or agent would fall back to the shared demo-redis.
 {{- define "omnia-demo.redisSecret" -}}
 {{- required "redis.secretName is required: the workspace's own Redis Secret (workspace-redis, made by the omnia-workspace chart), never the shared demo-redis" .Values.redis.secretName -}}
 {{- end }}
+
+{{/*
+The catalogue page (files/catalogue/index.html) with the install brand
+(catalogue.brand: dashboard.branding's keys) filled in. The page is not run
+through tpl: its runbooks hold shell ${...} that must stay literal, so the
+brand goes in with replace, at three markers: __BRAND_NAME__, the
+<!--BRAND_LOCKUP--> comment and the favicon <link>. Every value is
+HTML-escaped. With no brand the page is Omnia's: a text wordmark and no
+favicon.
+*/}}
+{{- define "omnia-demo.catalogueIndex" -}}
+{{- $b := .Values.catalogue.brand | default dict -}}
+{{- $name := $b.productName | default "Omnia" | html -}}
+{{- $lockup := printf `<span class="wordmark">%s</span>` $name -}}
+{{- with $b.logoWordmarkLightUrl -}}
+{{- $dark := $b.logoWordmarkDarkUrl | default . -}}
+{{- $lockup = printf `<picture><source media="(prefers-color-scheme: dark)" srcset="%s"><img class="lockup" src="%s" alt="%s"></picture>` ($dark | html) (. | html) $name -}}
+{{- end -}}
+{{- $icon := "" -}}
+{{- with $b.faviconUrl -}}
+{{- $icon = printf "\n<link rel=\"icon\" href=\"%s\">" (. | html) -}}
+{{- end -}}
+{{- .Files.Get "files/catalogue/index.html"
+  | replace "__BRAND_NAME__" $name
+  | replace "<!--BRAND_LOCKUP-->" $lockup
+  | replace "\n<link rel=\"icon\" href=\"__BRAND_FAVICON__\">" $icon -}}
+{{- end -}}
+
+{{/*
+brand.css: the page's brand variables from the brand's colours: colors as
+--brand-<name>, colorsDark as --brand-dark-<name>. The page reads the dark
+ones only in its dark scheme, so a brand without colorsDark falls back to the
+page's own dark palette rather than painting its light colours on a dark
+background. A key the brand leaves out sets nothing.
+*/}}
+{{- define "omnia-demo.catalogueBrandCSS" -}}
+{{- $b := .Values.catalogue.brand | default dict -}}
+/* The install brand's colours (catalogue.brand), for the page's brand variables. */
+{{- if or $b.colors $b.colorsDark }}
+:root {
+{{- with $b.colors }}
+  {{- include "omnia-demo.catalogueBrandVars" (list . "--brand-") | trim | nindent 2 }}
+{{- end }}
+{{- with $b.colorsDark }}
+  {{- include "omnia-demo.catalogueBrandVars" (list . "--brand-dark-") | trim | nindent 2 }}
+{{- end }}
+}
+{{- end }}
+{{- end -}}
+
+{{/* One colour map's declarations, named <prefix><var>; a key it lacks sets nothing. */}}
+{{- define "omnia-demo.catalogueBrandVars" -}}
+{{- $colors := index . 0 -}}
+{{- $prefix := index . 1 -}}
+{{- range $pair := list
+  (list "primary" "primary")
+  (list "primaryAction" "action")
+  (list "sidebar" "band")
+  (list "sidebarForeground" "band-ink")
+  (list "background" "bg")
+  (list "foreground" "ink")
+  (list "card" "panel")
+  (list "border" "line")
+  (list "mutedForeground" "muted") }}
+{{- with index $colors (index $pair 0) }}
+{{ $prefix }}{{ index $pair 1 }}: {{ . }};
+{{- end }}
+{{- end }}
+{{- end -}}

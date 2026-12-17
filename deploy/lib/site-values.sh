@@ -76,6 +76,17 @@ case "$tenant" in
     ;;
   halvern-partners)
     dashboard="$(site_req dashboardHost)"
+    # The catalogue follows the install brand (the same file omnia-values.sh
+    # merges into the dashboard's values): optional, but a named file must exist.
+    brand_file=""
+    brand="$(site_get installBrand)"
+    if [ -n "$brand" ]; then
+      brand_file="$here/../../$brand"
+      if [ ! -f "$brand_file" ]; then
+        echo "site.yaml: installBrand $brand does not exist" >&2
+        exit 1
+      fi
+    fi
     ;;
 esac
 # The Gateway every public route attaches to.
@@ -186,6 +197,14 @@ case "$tenant" in
       yq e -n '
         .catalogue.route.parentRefs = [{"name": strenv(GW_NAME), "namespace": strenv(GW_NS)}] |
         .catalogue.route.parentRefs[0].sectionName = strenv(GW_SECTION) |
-        .catalogue.route.hostnames = [strenv(DASHBOARD)]'
+        .catalogue.route.hostnames = [strenv(DASHBOARD)]' |
+      if [ -n "$brand_file" ]; then
+        # The page shows the name, lockups, favicon and colours; links are the
+        # dashboard's own.
+        yq ea '. as $item ireduce ({}; . * $item)' - \
+          <(yq e '{"catalogue": {"brand": (.dashboard.branding | del(.links))}}' "$brand_file")
+      else
+        cat
+      fi
     ;;
 esac

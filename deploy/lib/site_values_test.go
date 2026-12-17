@@ -238,3 +238,37 @@ func TestSiteValuesMemoryUntouchedForTenantsWithoutMemory(t *testing.T) {
 		}
 	}
 }
+
+// The catalogue follows the install brand: site.yaml's installBrand file's
+// dashboard.branding reaches the halvern-partners release as catalogue.brand.
+func TestSiteValuesCatalogueBrand(t *testing.T) {
+	_, out, err := siteValues(t, `.installBrand = "brands/halvern-cloud.yaml"`, "halvern-partners")
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	for _, want := range []string{"catalogue:", "  brand:", `productName: "Halvern Cloud"`, "halvern-cloud-lockup.svg", `primary: "#1F2A44"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("overlay lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "links:") {
+		t.Errorf("the page uses no links; want them dropped:\n%s", out)
+	}
+	_, out, err = siteValues(t, `.installBrand = "brands/halvern-cloud.yaml"`, "larkmere-mutual")
+	if err != nil || strings.Contains(out, "catalogue") {
+		t.Errorf("only the catalogue's tenant gets the brand: %v\n%s", err, out)
+	}
+}
+
+func TestSiteValuesCatalogueNoBrand(t *testing.T) {
+	if out := mustSiteValues(t, "halvern-partners"); strings.Contains(out, "brand:") {
+		t.Errorf("no installBrand, no catalogue brand:\n%s", out)
+	}
+}
+
+func TestSiteValuesCatalogueBrandMissing(t *testing.T) {
+	_, out, err := siteValues(t, `.installBrand = "brands/nope.yaml"`, "halvern-partners")
+	if err == nil || !strings.Contains(out, "installBrand brands/nope.yaml does not exist") {
+		t.Errorf("want a missing brand file refused, got %v:\n%s", err, out)
+	}
+}

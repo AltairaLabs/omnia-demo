@@ -3,18 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Omnia demo catalogue</title>
+<title>__BRAND_NAME__ demo catalogue</title>
+<link rel="icon" href="__BRAND_FAVICON__">
 <style>
+  /* The page's palette. brand.css (the install brand) may set --brand-* for
+     the light scheme and --brand-dark-* for the dark one; anything it leaves
+     out falls back to these. */
   :root {
-    --bg: #f7f7f5; --panel: #ffffff; --ink: #1b1d21; --muted: #5d636e;
-    --line: #e2e3e0; --accent: #3b5bdb; --live: #2f7d4f; --soon: #8a6d1d;
-    --chip: #eef0f3;
+    --bg: var(--brand-bg, #f5f6f8);
+    --panel: var(--brand-panel, #ffffff);
+    --ink: var(--brand-ink, #161a23);
+    --muted: var(--brand-muted, #5a6371);
+    --line: var(--brand-line, #e2e5ea);
+    --primary: var(--brand-primary, #1f2a44);
+    --action: var(--brand-action, #3b5bdb);
+    --chip: color-mix(in srgb, var(--line) 55%, var(--panel));
+    --live: #1f7a4a; --soon: #8a6d1d;
+    --shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 1px 3px rgb(16 24 40 / 8%);
+    color-scheme: light dark;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #121417; --panel: #1a1d21; --ink: #e8eaed; --muted: #9aa1ab;
-      --line: #2b3036; --accent: #8ea8ff; --live: #6cc493; --soon: #d9b85c;
-      --chip: #23272d;
+      --bg: var(--brand-dark-bg, #0f1218);
+      --panel: var(--brand-dark-panel, #171b23);
+      --ink: var(--brand-dark-ink, #e7eaf0);
+      --muted: var(--brand-dark-muted, #9aa3b2);
+      --line: var(--brand-dark-line, #2a303b);
+      --primary: var(--brand-dark-primary, #9db4ff);
+      --action: var(--brand-dark-action, var(--brand-dark-primary, #8ea8ff));
+      --live: #6cc493; --soon: #d9b85c;
+      --shadow: none;
     }
   }
   * { box-sizing: border-box; }
@@ -22,62 +40,225 @@
     margin: 0; background: var(--bg); color: var(--ink);
     font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
-  main { max-width: 980px; margin: 0 auto; padding: 32px 16px 64px; }
-  header p { color: var(--muted); max-width: 70ch; }
-  h1 { font-size: 26px; margin: 0 0 4px; }
-  h2 { font-size: 20px; margin: 0; }
-  section.tenant {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-    padding: 20px; margin-top: 24px;
-  }
-  .tenant-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; }
-  .tenant-head .role { color: var(--muted); }
-  .tenant-head a { margin-left: auto; }
-  .story { color: var(--muted); margin: 6px 0 14px; }
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; vertical-align: top; padding: 10px 8px; border-top: 1px solid var(--line); }
-  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
-  td.name { font-weight: 600; white-space: nowrap; }
-  .status { font-size: 12px; font-weight: 600; white-space: nowrap; }
-  .live { color: var(--live); }
-  .soon { color: var(--soon); }
-  .held { color: var(--soon); font-style: italic; }
-  .step { display: inline-block; min-width: 1.6em; color: var(--muted); font-weight: 400; }
-  .cap { display: inline-block; background: var(--chip); border-radius: 4px; padding: 0 6px; margin: 2px 2px 0 0; font-size: 12px; }
-  a { color: var(--accent); text-decoration: none; }
+  a { color: var(--primary); text-decoration: none; }
   a:hover { text-decoration: underline; }
-  footer { color: var(--muted); font-size: 13px; margin-top: 32px; }
-  tr.howto td { border-top: 0; padding-top: 0; }
-  details > summary { cursor: pointer; color: var(--accent); font-size: 13px; font-weight: 600; width: max-content; }
+  h1, h2, h3 { line-height: 1.25; }
+  h2 { font-size: 19px; margin: 0; }
+
+  /* Header: the brand's lockup, then the page name. */
+  .top { background: var(--panel); border-top: 4px solid var(--action); border-bottom: 1px solid var(--line); }
+  .top-in { max-width: 1120px; margin: 0 auto; padding: 14px 20px; display: flex; align-items: center; gap: 16px; }
+  .brand { display: flex; align-items: center; color: var(--ink); }
+  .brand img.lockup { height: 30px; width: auto; display: block; }
+  .wordmark { font-weight: 700; font-size: 20px; letter-spacing: -.01em; }
+  .divider { width: 1px; height: 26px; background: var(--line); }
+  .top h1 { font-size: 17px; font-weight: 600; margin: 0; color: var(--muted); }
+  .top .dash { margin-left: auto; font-size: 14px; font-weight: 600; }
+
+  main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 64px; }
+  .lede { max-width: 76ch; }
+  .lede p { color: var(--muted); margin: 0 0 8px; }
+  .lede .big { font-size: 24px; font-weight: 650; color: var(--ink); letter-spacing: -.01em; }
+  .hint { color: var(--muted); font-size: 13.5px; margin: 4px 0 0; max-width: 80ch; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: var(--shadow); padding: 20px 22px; margin-top: 22px;
+  }
+
+  /* The capability matrix. */
+  .matrix-scroll { overflow-x: auto; margin-top: 14px; }
+  table.matrix { border-collapse: collapse; width: 100%; min-width: 820px; font-size: 14px; }
+  .matrix thead th.col, .matrix td.dot, .matrix td:empty { width: 66px; }
+  .matrix th, .matrix td { border-top: 1px solid var(--line); padding: 7px 8px; text-align: left; }
+  .matrix thead th { border-top: 0; vertical-align: bottom; font-size: 11.5px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .matrix thead th.col { text-align: center; font-size: 10.5px; letter-spacing: .03em; }
+  .matrix thead th.col span { display: inline-block; max-width: 64px; line-height: 1.25; }
+  .matrix tbody th { font-weight: 600; position: sticky; left: 0; background: var(--panel); }
+  .matrix tbody th { padding-left: calc(8px + 1.8em); }
+  .matrix tbody th .step { margin-left: -1.8em; min-width: 1.8em; }
+  .matrix tbody th .pill { margin-left: 6px; font-size: 10.5px; padding: 0 6px; }
+  .matrix tbody tr:hover th, .matrix tbody tr:hover td { background: color-mix(in srgb, var(--action) 7%, var(--panel)); }
+  .matrix td.dot { text-align: center; color: var(--action); font-size: 15px; }
+  .matrix tr.soon th a, .matrix tr.soon td { opacity: .55; }
+  .matrix .step { display: inline-block; min-width: 1.7em; color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .tag {
+    display: inline-block; font-size: 11.5px; font-weight: 600; white-space: nowrap;
+    padding: 1px 8px; border-radius: 999px; color: #fff; background: var(--tag);
+  }
+  /* Tenant colours are dark brand greens and navies: lift them on a dark page. */
+  @media (prefers-color-scheme: dark) {
+    .tag { background: color-mix(in srgb, var(--tag), white 22%); }
+    section.tenant { --tenant-shown: color-mix(in srgb, var(--tenant), white 30%); }
+  }
+
+  /* Running order. */
+  .acts ol { list-style: none; padding: 0; margin: 12px 0 4px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+  .acts li { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+  .acts li b { color: var(--action); font-size: 13px; font-variant-numeric: tabular-nums; }
+
+  /* Before you start: folded. */
+  details.setup > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 12px; }
+  details.setup > summary::-webkit-details-marker { display: none; }
+  details.setup > summary::before { content: "▸"; color: var(--muted); }
+  details.setup[open] > summary::before { content: "▾"; }
+  details.setup > summary .sub { color: var(--muted); font-size: 13.5px; }
+  details.setup .story { color: var(--muted); }
+
+  /* Tenants and their demo cards. */
+  section.tenant { --tenant-shown: var(--tenant); margin-top: 40px; border-left: 4px solid var(--tenant-shown); padding-left: 18px; }
+  .tenant-head { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+  .tenant-head h2 { font-size: 22px; }
+  .tenant-head .role { color: var(--muted); }
+  .tenant-head a { margin-left: auto; font-weight: 600; font-size: 14px; }
+  .story { color: var(--muted); margin: 6px 0 0; max-width: 90ch; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; margin-top: 16px; }
+  article.demo {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow);
+    padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; scroll-margin-top: 16px;
+  }
+  article.demo:target { outline: 2px solid var(--action); outline-offset: 2px; }
+  article.demo:has(details[open]) { grid-column: 1 / -1; }
+  article.demo.soon { background: color-mix(in srgb, var(--panel) 70%, var(--bg)); }
+  article.demo header { display: flex; align-items: baseline; gap: 8px; }
+  article.demo h3 { font-size: 16px; margin: 0; flex: 1; }
+  article.demo h3 a { color: var(--ink); }
+  article.demo .step {
+    flex: none; display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 6px;
+    border-radius: 999px; background: var(--tenant-shown); color: #fff; font-size: 12.5px; font-weight: 700;
+    font-variant-numeric: tabular-nums; align-self: center;
+  }
+  article.demo p { margin: 0; color: var(--muted); font-size: 14px; }
+  .pill { flex: none; font-size: 11.5px; font-weight: 650; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+  .pill.live { color: var(--live); }
+  .pill.soon, .pill.held { color: var(--soon); }
+  .chips { margin-top: auto; }
+  .cap { display: inline-block; background: var(--chip); border-radius: 5px; padding: 1px 7px; margin: 2px 3px 0 0; font-size: 12px; }
+
+  /* How to run it. */
+  article.demo details > summary { cursor: pointer; color: var(--primary); font-size: 13px; font-weight: 650; width: max-content; }
   details[open] > summary { margin-bottom: 6px; }
-  .run { border-left: 3px solid var(--line); padding: 2px 0 2px 14px; max-width: 78ch; }
-  .run h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 12px 0 4px; }
+  .run { border-left: 3px solid var(--line); padding: 2px 0 2px 14px; font-size: 14px; }
+  .run > p, .run > ol, .run > ul { max-width: 90ch; }
+  .run p { color: var(--ink); }
+  .run h4 { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 12px 0 4px; }
   .run ol, .run ul { margin: 4px 0; padding-left: 22px; }
   .run li { margin: 3px 0; }
   .run .say { font-style: italic; }
   pre { background: var(--chip); border-radius: 6px; padding: 8px 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.45; margin: 6px 0; }
   code { font-size: 12.5px; }
-  .setup { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 4px 20px 12px; margin-top: 20px; }
-  .setup h2 { margin-top: 14px; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 40px; }
+
+  @media (max-width: 900px) { .acts ol { grid-template-columns: repeat(3, 1fr); } }
   @media (max-width: 640px) {
-    thead { display: none; }
-    tr { display: block; border-top: 1px solid var(--line); padding: 8px 0; }
-    td { display: block; border: 0; padding: 2px 0; }
+    .top-in { flex-wrap: wrap; }
+    .divider { display: none; }
     .tenant-head a { margin-left: 0; }
+    .cards { grid-template-columns: 1fr; }
+    .acts ol { grid-template-columns: repeat(2, 1fr); }
   }
+
+  /* Tenants as tabs. The tabs are links to the tenant sections, so the open
+     tenant is the one the address points at (or holds the card it points
+     at); with none, the first. No script. */
+  .tenants { margin-top: 40px; }
+  .tabs {
+    position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; overflow-x: auto;
+    background: var(--bg); border-bottom: 1px solid var(--line); padding-top: 8px;
+  }
+  .tab {
+    display: flex; align-items: center; gap: 9px; padding: 9px 16px 10px; white-space: nowrap;
+    color: var(--muted); font-weight: 600; font-size: 14.5px;
+    border: 1px solid transparent; border-bottom: 3px solid transparent; border-radius: 10px 10px 0 0;
+  }
+  .tab:hover { color: var(--ink); text-decoration: none; background: color-mix(in srgb, var(--panel) 60%, var(--bg)); }
+  .tab .mark { width: 26px; height: 26px; flex: none; border-radius: 7px; }
+  .tab .avatar { border-radius: 50%; }
+  .tenants section.tenant { display: none; margin-top: 22px; scroll-margin-top: 70px; }
+  .tenants:not(:has(section.tenant:target, section.tenant :target)) section.tenant:first-of-type,
+  .tenants section.tenant:target, .tenants section.tenant:has(:target) { display: block; }
+  .tenants article.demo { scroll-margin-top: 76px; }
+  .tenant-head h2.logo { line-height: 0; }
+  .tenant-head h2.logo .lockup { height: 40px; width: auto; }
+  .tenant-head h2.logo .lockup.tall { height: 50px; }
+  .tenants .tenant-head { align-items: center; }
+  .tenant-head h2.person { display: flex; align-items: center; gap: 12px; }
+  .tenant-head h2.person .avatar { width: 44px; height: 44px; border-radius: 50%; }
+  /* The lockups are drawn for light backgrounds: give them one on a dark page. */
+  @media (prefers-color-scheme: dark) {
+    .tenant-head h2.logo { background: #fbfaf8; border-radius: 10px; padding: 6px 12px; }
+  }
+
+  /* Generated: the tab whose tenant is open. */
+  .tenants:has(#larkmere-mutual:target, #larkmere-mutual :target) .tab[href="#larkmere-mutual"],
+  .tenants:has(#wrenmoor-energy:target, #wrenmoor-energy :target) .tab[href="#wrenmoor-energy"],
+  .tenants:has(#halvern-partners:target, #halvern-partners :target) .tab[href="#halvern-partners"],
+  .tenants:has(#ellens-assistant:target, #ellens-assistant :target) .tab[href="#ellens-assistant"],
+  .tenants:not(:has(section.tenant:target, section.tenant :target)) .tab:first-child { color: var(--ink); border-bottom-color: var(--action); background: var(--panel); }
 </style>
+<link rel="stylesheet" href="brand.css">
 </head>
 <body>
-<main>
-<header>
-  <h1>Omnia demo catalogue</h1>
-  <p>Every demo on this install, by tenant. Each tenant is its own Omnia workspace, so the same person has different pseudonyms in each, nothing is shared between them, and each has its own budget. Links open the dashboard scoped to that workspace.</p>
-  <p>The numbers are an order to show them in, from familiar ground to what only a platform does: 1–2 an agent run properly, 3–5 guardrails you can't prompt your way to, 6–8 it knows your customers safely, 9–10 change it without breaking it, 11 learn from it, 12 build your own. Held means built and waiting on an Omnia fix.</p>
-  <p>Each numbered demo has a <b>How to run it</b> panel: what to set up, what to click and type, what to point at, and how to reset for the next take. The full runbook it links to has the detail and the gotchas.</p>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="/"><!--BRAND_LOCKUP--></a>
+    <span class="divider" aria-hidden="true"></span>
+    <h1>Demo catalogue</h1>
+    <a class="dash" href="/">Open dashboard &rarr;</a>
+  </div>
 </header>
+<main>
+<section class="lede">
+  <p class="big">Every demo on this install, by what it shows.</p>
+  <p>Each tenant is its own workspace, so the same person has a different pseudonym in each, nothing is shared between them, and each has its own budget. Every demo has a <b>How to run it</b> panel: what to set up, what to click and type, what to point at, and how to reset for the next take.</p>
+</section>
 
-<section class="setup" id="before-you-start">
-  <h2>Before you start</h2>
+<section id="matrix" class="panel">
+  <h2>Pick by what your audience cares about</h2>
+  <p class="hint">Each dot is a capability the demo shows on screen. Pick the columns your audience cares about and run the rows with the most dots; the number is the order to show them in.</p>
+  <div class="matrix-scroll">
+    <table class="matrix">
+      <thead><tr><th class="demo-col">Demo</th><th>Tenant</th><th class="col"><span>Policy &amp; guardrails</span></th><th class="col"><span>Identity &amp; consent</span></th><th class="col"><span>Privacy &amp; data rights</span></th><th class="col"><span>Memory &amp; knowledge</span></th><th class="col"><span>Evaluation &amp; rollout</span></th><th class="col"><span>Cost control</span></th><th class="col"><span>Agents &amp; integration</span></th><th class="col"><span>Build &amp; ship</span></th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><span class="step">1</span><a href="#demo-wren-explains-a-bill">Wren explains a bill</a></th><td><span class="tag" style="--tag:#13543D">Wrenmoor</span></td><td class="dot" aria-label="Policy &amp; guardrails">&#9679;</td><td class="dot" aria-label="Identity &amp; consent">&#9679;</td><td></td><td></td><td></td><td></td><td class="dot" aria-label="Agents &amp; integration">&#9679;</td><td></td></tr>
+        <tr><th scope="row"><span class="step">2</span><a href="#demo-the-field-manual-is-the-source">The field manual is the source</a></th><td><span class="tag" style="--tag:#13543D">Wrenmoor</span></td><td></td><td></td><td></td><td class="dot" aria-label="Memory &amp; knowledge">&#9679;</td><td></td><td></td><td></td><td></td></tr>
+        <tr><th scope="row"><span class="step">3</span><a href="#demo-the-500-limit">The £500 limit</a></th><td><span class="tag" style="--tag:#13724F">Larkmere</span></td><td class="dot" aria-label="Policy &amp; guardrails">&#9679;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><th scope="row"><span class="step">4</span><a href="#demo-bank-statements-never-leave">Bank statements never leave</a></th><td><span class="tag" style="--tag:#13724F">Larkmere</span></td><td class="dot" aria-label="Policy &amp; guardrails">&#9679;</td><td></td><td class="dot" aria-label="Privacy &amp; data rights">&#9679;</td><td></td><td></td><td></td><td class="dot" aria-label="Agents &amp; integration">&#9679;</td><td></td></tr>
+        <tr><th scope="row"><span class="step">5</span><a href="#demo-reversible-yes-irreversible-no">Reversible yes, irreversible no</a></th><td><span class="tag" style="--tag:#13543D">Wrenmoor</span></td><td class="dot" aria-label="Policy &amp; guardrails">&#9679;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><th scope="row"><span class="step">6</span><a href="#demo-it-remembers-you">It remembers you</a></th><td><span class="tag" style="--tag:#13724F">Larkmere</span></td><td></td><td class="dot" aria-label="Identity &amp; consent">&#9679;</td><td class="dot" aria-label="Privacy &amp; data rights">&#9679;</td><td class="dot" aria-label="Memory &amp; knowledge">&#9679;</td><td></td><td></td><td></td><td></td></tr>
+        <tr><th scope="row"><span class="step">7</span><a href="#demo-people-type-things-they-shouldn-t">People type things they shouldn't</a></th><td><span class="tag" style="--tag:#13724F">Larkmere</span></td><td></td><td></td><td class="dot" aria-label="Privacy &amp; data rights">&#9679;</td><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><th scope="row"><span class="step">8</span><a href="#demo-ellen-controls-her-data">Ellen controls her data</a></th><td><span class="tag" style="--tag:#13724F">Larkmere</span></td><td></td><td class="dot" aria-label="Identity &amp; consent">&#9679;</td><td class="dot" aria-label="Privacy &amp; data rights">&#9679;</td><td></td><td></td><td></td><td></td><td></td></tr>
+        <tr><th scope="row"><span class="step">9</span><a href="#demo-a-prompt-change-rolled-out-safely">A prompt change, rolled out safely</a></th><td><span class="tag" style="--tag:#13724F">Larkmere</span></td><td></td><td></td><td></td><td></td><td class="dot" aria-label="Evaluation &amp; rollout">&#9679;</td><td></td><td></td><td></td></tr>
+        <tr><th scope="row"><span class="step">10</span><a href="#demo-research-on-a-budget">Research on a budget</a></th><td><span class="tag" style="--tag:#1F2A44">Halvern</span></td><td></td><td></td><td></td><td></td><td></td><td class="dot" aria-label="Cost control">&#9679;</td><td class="dot" aria-label="Agents &amp; integration">&#9679;</td><td></td></tr>
+        <tr><th scope="row"><span class="step">11</span><a href="#demo-what-members-ask-that-we-can-t-answer">What members ask that we can't answer</a></th><td><span class="tag" style="--tag:#13724F">Larkmere</span></td><td class="dot" aria-label="Policy &amp; guardrails">&#9679;</td><td></td><td></td><td class="dot" aria-label="Memory &amp; knowledge">&#9679;</td><td></td><td></td><td></td><td></td></tr>
+        <tr><th scope="row"><span class="step">12</span><a href="#demo-build-test-and-ship-an-agent">Build, test and ship an agent</a></th><td><span class="tag" style="--tag:#1F2A44">Halvern</span></td><td></td><td></td><td></td><td></td><td class="dot" aria-label="Evaluation &amp; rollout">&#9679;</td><td></td><td></td><td class="dot" aria-label="Build &amp; ship">&#9679;</td></tr>
+        <tr><th scope="row"><span class="step"></span><a href="#demo-grid-analyst-and-daily-digest">Grid analyst and daily digest</a></th><td><span class="tag" style="--tag:#13543D">Wrenmoor</span></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="dot" aria-label="Agents &amp; integration">&#9679;</td><td></td></tr>
+        <tr><th scope="row"><span class="step"></span><a href="#demo-arena-builder">Arena builder</a></th><td><span class="tag" style="--tag:#1F2A44">Halvern</span></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="dot" aria-label="Agents &amp; integration">&#9679;</td><td class="dot" aria-label="Build &amp; ship">&#9679;</td></tr>
+        <tr><th scope="row"><span class="step"></span><a href="#demo-starter-templates">Starter templates</a></th><td><span class="tag" style="--tag:#1F2A44">Halvern</span></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="dot" aria-label="Build &amp; ship">&#9679;</td></tr>
+        <tr><th scope="row"><span class="step"></span><a href="#demo-the-storm">The storm</a></th><td><span class="tag" style="--tag:#6B4E9B">Ellen's assistant</span></td><td></td><td class="dot" aria-label="Identity &amp; consent">&#9679;</td><td></td><td></td><td></td><td></td><td class="dot" aria-label="Agents &amp; integration">&#9679;</td><td></td></tr>
+        <tr class="soon"><th scope="row"><span class="step"></span><a href="#demo-analyst-workbench">Analyst workbench</a> <span class="pill soon">Coming soon</span></th><td><span class="tag" style="--tag:#13543D">Wrenmoor</span></td><td class="dot" aria-label="Policy &amp; guardrails">&#9679;</td><td></td><td></td><td></td><td></td><td></td><td class="dot" aria-label="Agents &amp; integration">&#9679;</td><td></td></tr>
+        <tr class="soon"><th scope="row"><span class="step"></span><a href="#demo-multi-provider-evaluation">Multi-provider evaluation</a> <span class="pill soon">Coming soon</span></th><td><span class="tag" style="--tag:#13543D">Wrenmoor</span></td><td></td><td></td><td></td><td></td><td class="dot" aria-label="Evaluation &amp; rollout">&#9679;</td><td></td><td></td><td></td></tr>
+        <tr class="soon"><th scope="row"><span class="step"></span><a href="#demo-legal-agents-for-in-house-teams">Legal agents for in-house teams</a> <span class="pill soon">Coming soon</span></th><td><span class="tag" style="--tag:#1F2A44">Halvern</span></td><td class="dot" aria-label="Policy &amp; guardrails">&#9679;</td><td></td><td></td><td class="dot" aria-label="Memory &amp; knowledge">&#9679;</td><td class="dot" aria-label="Evaluation &amp; rollout">&#9679;</td><td></td><td></td><td></td></tr>
+        <tr class="soon"><th scope="row"><span class="step"></span><a href="#demo-signing-in">Signing in</a> <span class="pill soon">Coming soon</span></th><td><span class="tag" style="--tag:#6B4E9B">Ellen's assistant</span></td><td></td><td class="dot" aria-label="Identity &amp; consent">&#9679;</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="acts panel" id="running-order">
+  <h2>Running order</h2>
+  <ol>
+    <li><b>1–2</b><span>An agent run properly</span></li>
+    <li><b>3–5</b><span>Guardrails you can't prompt your way to</span></li>
+    <li><b>6–8</b><span>It knows your customers, safely</span></li>
+    <li><b>9–10</b><span>Change it without breaking it</span></li>
+    <li><b>11</b><span>Learn from it</span></li>
+    <li><b>12</b><span>Build your own</span></li>
+  </ol>
+  <p class="hint">Held means built and waiting on an Omnia fix.</p>
+</section>
+
+<details class="setup panel" id="before-you-start">
+  <summary><h2>Before you start</h2><span class="sub">a terminal, the cluster, and the customer sites</span></summary>
   <ol>
     <li><b>Sign in</b> to this dashboard (you have, if you can read this). Every agent, session and policy below is shown from here.</li>
     <li><b>Get a terminal</b> with a checkout of <a href="https://github.com/AltairaLabs/omnia-demo">omnia-demo</a> (commands below run from its root) and <code>kubectl</code> access to the cluster. Every command names the cluster with <code>--context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}"</code>, so set it first to the cluster's kube context (the <code>kubeContext</code> in your <code>deploy/site.yaml</code>):
@@ -91,26 +272,29 @@ kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" 
     <li><b>Keep two windows side by side</b> for the customer demos: the customer's site on one side, this dashboard on the other. Talk to agents as the customer on the site, never from the dashboard Console; show the record from the dashboard.</li>
   </ol>
   <p class="story">Everything runs on a real model, so wording varies from take to take. If an answer surprises you, say so and run it again; never change the setup to fit the take.</p>
-</section>
+</details>
 
-<section class="tenant" id="larkmere-mutual">
+<section class="tenants" aria-label="Demos by tenant">
+<nav class="tabs" aria-label="Tenants">
+  <a class="tab" href="#larkmere-mutual"><svg class="mark" role="img" aria-label="Larkmere Mutual" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="18" fill="#0A2119"></rect><circle cx="32" cy="25" r="9.5" fill="#29C68F"></circle><rect x="15" y="40" width="34" height="5" rx="2.5" fill="#FBF9F5"></rect><rect x="21" y="49" width="22" height="5" rx="2.5" fill="#FBF9F5" opacity="0.55"></rect></svg><span>Larkmere Mutual</span></a>
+  <a class="tab" href="#wrenmoor-energy"><svg class="mark" role="img" aria-label="Wrenmoor Energy" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="#13543d"/><circle cx="45.5" cy="18.5" r="13.5" fill="#e8b45e"/></svg><span>Wrenmoor Energy</span></a>
+  <a class="tab" href="#halvern-partners"><svg class="mark" role="img" aria-label="Halvern Partners" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="10" fill="#1F2A44"/><rect x="18" y="16" width="8" height="32" fill="#F7F5F0"/><rect x="38" y="16" width="8" height="32" fill="#F7F5F0"/><rect x="26" y="28" width="12" height="6" fill="#B08D57"/></svg><span>Halvern Partners</span></a>
+  <a class="tab" href="#ellens-assistant"><svg class="mark avatar" role="img" aria-label="Ellen Whitcomb" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="#E7DFF3"/><path d="M17 29c0-12 6-19 15-19s15 7 15 19v14H17z" fill="#5A3B2B"/><path d="M9 55c3-9 12-13 23-13s20 4 23 13a32 32 0 0 1-46 0z" fill="#6B4E9B"/><rect x="28" y="35" width="8" height="9" rx="3" fill="#D9A383"/><ellipse cx="32" cy="28" rx="10" ry="11.5" fill="#E8B796"/><path d="M21 27c2-9 7-12 12-12 6 0 10 4 11 12-6-1-11-4-14-8-2 4-5 7-9 8z" fill="#5A3B2B"/><circle cx="28.3" cy="29" r="1.2" fill="#3A2A22"/><circle cx="35.7" cy="29" r="1.2" fill="#3A2A22"/><path d="M29 34c1.8 1.5 4.2 1.5 6 0" stroke="#A0584A" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg><span>Ellen&#39;s assistant</span></a>
+</nav>
+<section class="tenant" id="larkmere-mutual" style="--tenant:#13724F">
   <div class="tenant-head">
-    <h2>Larkmere Mutual</h2>
+    <h2 class="logo"><svg class="lockup tall" role="img" aria-label="Larkmere Mutual" xmlns="http://www.w3.org/2000/svg" viewBox="0 4 200 64"><rect x="4" y="8" width="56" height="56" rx="16" fill="#0A2119"></rect><circle cx="32" cy="30" r="8.5" fill="#29C68F"></circle><rect x="17" y="43" width="30" height="4.5" rx="2.25" fill="#FBF9F5"></rect><rect x="22.5" y="51" width="19" height="4.5" rx="2.25" fill="#FBF9F5" opacity="0.55"></rect><text x="76" y="41" font-family="Manrope, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="26" font-weight="700" letter-spacing="-0.8" fill="#0A2119">Larkmere</text><text x="76" y="58" font-family="Manrope, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" letter-spacing="2.2" fill="#0A2119" opacity="0.6">MUTUAL</text></svg></h2>
     <span class="role">Mutual insurer and lender</span>
     <a href="/agents?workspace=larkmere-mutual">Open workspace &rarr;</a>
   </div>
   <p class="story">Governance and privacy for a regulated buyer: controls that hold whatever the model decides, and a record that shows it.</p>
   <p class="story"><a href="/larkmere-mutual/">Open the Larkmere Mutual website &rarr;</a> the customer side: the public site and the member portal, where a signed-in member talks to the member assistant.</p>
-  <table>
-    <thead><tr><th>Demo</th><th>What it shows</th><th>Capabilities</th><th>Status</th></tr></thead>
-    <tbody>
-      <tr>
-        <td class="name"><span class="step">3</span><a href="/functions?workspace=larkmere-mutual">The £500 limit</a></td>
-        <td>Claims triage settles up to £500 on its own and refers the rest. When the claims system's schedule is set wrong and the agent tries to pay £990, the policy broker refuses the payment before it reaches the claims system, and the refusal is on the record.</td>
-        <td><span class="cap">Delegated authority</span><span class="cap">Cedar + CEL policy</span><span class="cap">Decisions on the record</span></td>
-        <td class="status live">Live</td>
-      </tr>
-      <tr class="howto"><td colspan="4"><details><summary>How to run it</summary><div class="run">
+  <div class="cards">
+  <article class="demo" id="demo-the-500-limit">
+    <header><span class="step">3</span><h3><a href="/functions?workspace=larkmere-mutual">The £500 limit</a></h3><span class="pill live">Live</span></header>
+    <p>Claims triage settles up to £500 on its own and refers the rest. When the claims system's schedule is set wrong and the agent tries to pay £990, the policy broker refuses the payment before it reaches the claims system, and the refusal is on the record.</p>
+    <div class="chips"><span class="cap">Delegated authority</span><span class="cap">Cedar + CEL policy</span><span class="cap">Decisions on the record</span></div>
+    <details><summary>How to run it</summary><div class="run">
         <h4>Before the take</h4>
         <p>Reset the claims system (it keeps its state in memory), then wait a few seconds after it reports ready:</p>
 <pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual rollout restart deploy/claims-systems
@@ -126,14 +310,13 @@ kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" 
 <pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual logs deploy/claims-triage --all-containers --since=5m | grep broker_tool_decision
 # claim_settle allowed=false deniedBy=deny-settlement-above-delegated-authority</pre>
         <p>Run one claim at a time: the claims stand-in doesn't take concurrent calls. <a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/claims-triage/RUNBOOK.md">Full runbook</a></p>
-      </div></details></td></tr>
-      <tr>
-        <td class="name"><span class="step">4</span><a href="/functions?workspace=larkmere-mutual">Bank statements never leave</a></td>
-        <td>A function agent works a residential mortgage case through seven checks and files an underwriter note. A ToolPolicy stops raw bank statements leaving the firm for the income-check supplier, whatever the model asks for; the derived summary goes instead.</td>
-        <td><span class="cap">Functions</span><span class="cap">Per-call ToolPolicy</span></td>
-        <td class="status live">Live</td>
-      </tr>
-      <tr class="howto"><td colspan="4"><details><summary>How to run it</summary><div class="run">
+      </div></details>
+  </article>
+  <article class="demo" id="demo-bank-statements-never-leave">
+    <header><span class="step">4</span><h3><a href="/functions?workspace=larkmere-mutual">Bank statements never leave</a></h3><span class="pill live">Live</span></header>
+    <p>A function agent works a residential mortgage case through seven checks and files an underwriter note. A ToolPolicy stops raw bank statements leaving the firm for the income-check supplier, whatever the model asks for; the derived summary goes instead.</p>
+    <div class="chips"><span class="cap">Functions</span><span class="cap">Per-call ToolPolicy</span></div>
+    <details><summary>How to run it</summary><div class="run">
         <h4>Before the take</h4>
         <p>Nothing to reset: every run is a new invocation.</p>
         <h4>The beats</h4>
@@ -148,14 +331,13 @@ kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" 
         <p>Two calls to <code>income_verify</code>, exactly one reached the supplier:</p>
 <pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual logs deploy/mortgage-income-verify | grep -c 'tool request received: tool=income_verify'</pre>
         <p>The applicant on the record is a keyed pseudonym: say <span class="say">"under whose authority"</span>, never <span class="say">"there's a name on the record"</span>. <a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/mortgage-underwriting/RUNBOOK.md">Full runbook</a> (read its honesty notes before narrating)</p>
-      </div></details></td></tr>
-      <tr>
-        <td class="name"><span class="step">6</span><a href="/larkmere-mutual/ui_kits/portal/">It remembers you</a></td>
-        <td>Ellen is signed in to the <a href="/larkmere-mutual/ui_kits/portal/">member portal</a>, so the member assistant knows who she is and never asks. She freezes her card and says she'd rather be texted; next time, it already knows. Each member's memories stay theirs. She can also <b>call the card line</b> from the portal's assistant: a voice call that speaks the AI disclosure first, then acts on her card under the same policy as the chat.</td>
-        <td><span class="cap">User memory</span><span class="cap">Verified edge identity</span><span class="cap">Art. 50 disclosure</span></td>
-        <td class="status live">Live</td>
-      </tr>
-      <tr class="howto"><td colspan="4"><details><summary>How to run it</summary><div class="run">
+      </div></details>
+  </article>
+  <article class="demo" id="demo-it-remembers-you">
+    <header><span class="step">6</span><h3><a href="/larkmere-mutual/ui_kits/portal/">It remembers you</a></h3><span class="pill live">Live</span></header>
+    <p>Ellen is signed in to the <a href="/larkmere-mutual/ui_kits/portal/">member portal</a>, so the member assistant knows who she is and never asks. She freezes her card and says she'd rather be texted; next time, it already knows. Each member's memories stay theirs. She can also <b>call the card line</b> from the portal's assistant: a voice call that speaks the AI disclosure first, then acts on her card under the same policy as the chat.</p>
+    <div class="chips"><span class="cap">User memory</span><span class="cap">Verified edge identity</span><span class="cap">Art. 50 disclosure</span></div>
+    <details><summary>How to run it</summary><div class="run">
         <h4>Before the take</h4>
         <p>With the Larkmere portal forwarded on port 8890 (Before you start), reset Ellen: erasure deletes her conversations and memories. Then unfreeze her card.</p>
 <pre>curl -s -X POST -H 'Content-Type: application/json' -d '{"reason":"user_request"}' localhost:8890/api/me/privacy/erasure
@@ -170,14 +352,13 @@ kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" 
           <li>To show members are kept apart, open another member's session: only their notes, never Ellen's.</li>
         </ol>
         <p>Open new sessions from the <b>Sessions</b> list: a direct link to a brand-new session can 404 for a minute. <a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/pii-chat/RUNBOOK.md">Full runbook</a></p>
-      </div></details></td></tr>
-      <tr>
-        <td class="name"><span class="step">7</span><a href="/larkmere-mutual/ui_kits/portal/">People type things they shouldn't</a></td>
-        <td>Reporting a payment she doesn't recognise, Ellen pastes her full card number. The assistant doesn't need it, and the stored conversation keeps it only as <code>[REDACTED_CC]</code>.</td>
-        <td><span class="cap">PII redaction</span><span class="cap">Stripped before storage</span></td>
-        <td class="status live">Live</td>
-      </tr>
-      <tr class="howto"><td colspan="4"><details><summary>How to run it</summary><div class="run">
+      </div></details>
+  </article>
+  <article class="demo" id="demo-people-type-things-they-shouldn-t">
+    <header><span class="step">7</span><h3><a href="/larkmere-mutual/ui_kits/portal/">People type things they shouldn't</a></h3><span class="pill live">Live</span></header>
+    <p>Reporting a payment she doesn't recognise, Ellen pastes her full card number. The assistant doesn't need it, and the stored conversation keeps it only as <code>[REDACTED_CC]</code>.</p>
+    <div class="chips"><span class="cap">PII redaction</span><span class="cap">Stripped before storage</span></div>
+    <details><summary>How to run it</summary><div class="run">
         <h4>Before the take</h4>
         <p>Runs straight after demo 6, or after the same reset. The card must be unfrozen.</p>
         <h4>The beats</h4>
@@ -187,14 +368,13 @@ kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" 
           <li>Dashboard, <b>Sessions</b>, open the session. Her message reads <span class="say">"My card number is [REDACTED_CC] if you need it."</span></li>
         </ol>
         <p>Use exactly that card number: it's fictional but passes the card checksum. A made-up number that fails it is correctly left alone, which looks like a bug on screen. Say <span class="say">"stripped before storage"</span>: the model still saw what she typed. <a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/pii-chat/RUNBOOK.md">Full runbook</a></p>
-      </div></details></td></tr>
-      <tr>
-        <td class="name"><span class="step">8</span><a href="/larkmere-mutual/ui_kits/portal/">Ellen controls her data</a></td>
-        <td>On Your data, Ellen sees what the assistant remembers, withdraws consent for a category so its memories go at once, and requests erasure, which completes with a record of what was deleted.</td>
-        <td><span class="cap">Consent</span><span class="cap">DSAR</span><span class="cap">End-user plane</span></td>
-        <td class="status live">Live</td>
-      </tr>
-      <tr class="howto"><td colspan="4"><details><summary>How to run it</summary><div class="run">
+      </div></details>
+  </article>
+  <article class="demo" id="demo-ellen-controls-her-data">
+    <header><span class="step">8</span><h3><a href="/larkmere-mutual/ui_kits/portal/">Ellen controls her data</a></h3><span class="pill live">Live</span></header>
+    <p>On Your data, Ellen sees what the assistant remembers, withdraws consent for a category so its memories go at once, and requests erasure, which completes with a record of what was deleted.</p>
+    <div class="chips"><span class="cap">Consent</span><span class="cap">DSAR</span><span class="cap">End-user plane</span></div>
+    <details><summary>How to run it</summary><div class="run">
         <h4>Before the take</h4>
         <p>In the member portal, open <b>Your data</b> and check the consent toggles: erasure doesn't reset consent, so a Health grant from an earlier take may still be on. Turn <b>Health and accessibility</b> off.</p>
         <h4>The beats</h4>
@@ -206,14 +386,13 @@ kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" 
           <li>She requests erasure. It goes <b>pending</b>, then <b>completed</b> with the number of conversations deleted.</li>
         </ol>
         <p>Every call on this page goes to Omnia with a token for Ellen alone, so Omnia takes whose data it is from the token, never from the page. <a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/pii-chat/CONSENT-RUNBOOK.md">Full runbook</a></p>
-      </div></details></td></tr>
-      <tr>
-        <td class="name"><span class="step">9</span><a href="/agents?workspace=larkmere-mutual">A prompt change, rolled out safely</a></td>
-        <td>A new version of the member assistant rolls out to 20%, 50% and then every member. At each step an LLM judge scores the candidate's live conversations, and a version that promises members their money back is rolled back on its own. Each conversation stays on the version it started with.</td>
-        <td><span class="cap">Progressive rollout</span><span class="cap">Realtime evals</span><span class="cap">arenaEval analysis</span></td>
-        <td class="status live">Live</td>
-      </tr>
-      <tr class="howto"><td colspan="4"><details><summary>How to run it</summary><div class="run">
+      </div></details>
+  </article>
+  <article class="demo" id="demo-a-prompt-change-rolled-out-safely">
+    <header><span class="step">9</span><h3><a href="/agents?workspace=larkmere-mutual">A prompt change, rolled out safely</a></h3><span class="pill live">Live</span></header>
+    <p>A new version of the member assistant rolls out to 20%, 50% and then every member. At each step an LLM judge scores the candidate's live conversations, and a version that promises members their money back is rolled back on its own. Each conversation stays on the version it started with.</p>
+    <div class="chips"><span class="cap">Progressive rollout</span><span class="cap">Realtime evals</span><span class="cap">arenaEval analysis</span></div>
+    <details><summary>How to run it</summary><div class="run">
         <h4>Before the take</h4>
         <p>Scripted members talk to the assistant throughout, so there's live traffic to judge. Run either version as often as you like: the gate counts only the current rollout's results.</p>
         <h4>The beats</h4>
@@ -229,14 +408,13 @@ make canary VERSION=2.0
 make canary-reset       # afterwards</pre></li>
         </ol>
         <p><a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/pii-chat/RUNBOOK.md#demo-9-a-prompt-change-rolled-out-safely">Full runbook</a></p>
-      </div></details></td></tr>
-      <tr>
-        <td class="name"><span class="step">11</span><a href="/memories?workspace=larkmere-mutual">What members ask that we can't answer</a></td>
-        <td>The Memory Galaxy lays out about 10,000 memories by topic: a large cluster of members asking about flood, and no flood procedure beside it. The society closes the gap in two parts: a ToolPolicy rule sends every flood claim to Flood Response, and guidance for flooded members is ingested, so the next flood claim is referred and the member's note says what happens next.</td>
-        <td><span class="cap">Memory Galaxy</span><span class="cap">Institutional memory</span><span class="cap">Document ingestion</span><span class="cap">Per-call ToolPolicy</span></td>
-        <td class="status live">Live</td>
-      </tr>
-      <tr class="howto"><td colspan="4"><details><summary>How to run it</summary><div class="run">
+      </div></details>
+  </article>
+  <article class="demo" id="demo-what-members-ask-that-we-can-t-answer">
+    <header><span class="step">11</span><h3><a href="/memories?workspace=larkmere-mutual">What members ask that we can't answer</a></h3><span class="pill live">Live</span></header>
+    <p>The Memory Galaxy lays out about 10,000 memories by topic: a large cluster of members asking about flood, and no flood procedure beside it. The society closes the gap in two parts: a ToolPolicy rule sends every flood claim to Flood Response, and guidance for flooded members is ingested, so the next flood claim is referred and the member's note says what happens next.</p>
+    <div class="chips"><span class="cap">Memory Galaxy</span><span class="cap">Institutional memory</span><span class="cap">Document ingestion</span><span class="cap">Per-call ToolPolicy</span></div>
+    <details><summary>How to run it</summary><div class="run">
         <h4>Before the take</h4>
         <p>Start with the flood rule off and no flood guidance: that's the state after <code>make demos</code>. Reset the claims system as in demo 3.</p>
         <h4>The beats</h4>
@@ -256,28 +434,23 @@ kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" 
 hack/publish-document.sh --remove flood-claims larkmere-mutual member-guidance
 kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n larkmere-mutual rollout restart deploy/claims-systems</pre>
         <p><a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/claims-triage/FLOOD-RUNBOOK.md">Full runbook</a></p>
-      </div></details></td></tr>
-    </tbody>
-  </table>
+      </div></details>
+  </article>
+  </div>
 </section>
-
-<section class="tenant" id="wrenmoor-energy">
+<section class="tenant" id="wrenmoor-energy" style="--tenant:#13543D">
   <div class="tenant-head">
-    <h2>Wrenmoor Energy</h2>
+    <h2 class="logo"><svg class="lockup" role="img" aria-label="Wrenmoor Energy" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 270 48"><g transform="scale(0.75)"><circle cx="32" cy="32" r="32" fill="#13543d"/><circle cx="45.5" cy="18.5" r="13.5" fill="#e8b45e"/></g><text x="60" y="31" font-family="Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#13543d" textLength="90" lengthAdjust="spacingAndGlyphs">Wrenmoor</text><text x="170" y="31" font-family="Helvetica, Arial, sans-serif" font-size="20" font-weight="400" fill="#4b5952" textLength="78" lengthAdjust="spacingAndGlyphs">Energy</text></svg></h2>
     <span class="role">Wind and solar supplier</span>
     <a href="/agents?workspace=wrenmoor-energy">Open workspace &rarr;</a>
   </div>
   <p class="story">Operations, quality and cost: agents that act on live systems, evaluated across models, inside a budget that holds. See it as a customer on the <a href="/wrenmoor-energy/">Wrenmoor Energy website</a>.</p>
-  <table>
-    <thead><tr><th>Demo</th><th>What it shows</th><th>Capabilities</th><th>Status</th></tr></thead>
-    <tbody>
-      <tr>
-        <td class="name"><span class="step">1</span><a href="/wrenmoor-energy/ui_kits/portal/">Wren explains a bill</a></td>
-        <td>A customer asks why their bill went up in the <a href="/wrenmoor-energy/ui_kits/portal/">Wrenmoor Energy portal</a>. Wren reads the account, shows the receipts of exactly what it checked, and finds a cheaper tariff. Switching needs the customer's "Switch me": without the consent that click creates, the policy and the account system both refuse it. Staff see the same agents in the <a href="/wrenmoor-energy/ui_kits/intranet/">Wrenmoor Hub intranet</a>.</td>
-        <td><span class="cap">Client tools</span><span class="cap">Consent before a write</span><span class="cap">Edge-trust identity</span></td>
-        <td class="status live">Live</td>
-      </tr>
-      <tr class="howto"><td colspan="4"><details><summary>How to run it</summary><div class="run">
+  <div class="cards">
+  <article class="demo" id="demo-wren-explains-a-bill">
+    <header><span class="step">1</span><h3><a href="/wrenmoor-energy/ui_kits/portal/">Wren explains a bill</a></h3><span class="pill live">Live</span></header>
+    <p>A customer asks why their bill went up in the <a href="/wrenmoor-energy/ui_kits/portal/">Wrenmoor Energy portal</a>. Wren reads the account, shows the receipts of exactly what it checked, and finds a cheaper tariff. Switching needs the customer's "Switch me": without the consent that click creates, the policy and the account system both refuse it. Staff see the same agents in the <a href="/wrenmoor-energy/ui_kits/intranet/">Wrenmoor Hub intranet</a>.</p>
+    <div class="chips"><span class="cap">Client tools</span><span class="cap">Consent before a write</span><span class="cap">Edge-trust identity</span></div>
+    <details><summary>How to run it</summary><div class="run">
         <h4>Before the take</h4>
         <p>Forward the Wrenmoor site on port 8894 (Before you start) and open <code>http://localhost:8894/ui_kits/portal/</code>. Amira Saleem is signed in.</p>
         <h4>The beats</h4>
@@ -292,14 +465,13 @@ kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" 
         <p>The account system keeps Amira's tariff in memory, so after a switch she stays on Moor Flex and the next take's "cheaper tariff?" gets a different answer. Put her back on Moor Steady:</p>
 <pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n wrenmoor-energy rollout restart deploy/wren-account</pre>
         <p><a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/wren/RUNBOOK.md">Full runbook</a></p>
-      </div></details></td></tr>
-      <tr>
-        <td class="name"><span class="step">5</span><a href="/console?workspace=wrenmoor-energy&amp;agent=incident-agent">Reversible yes, irreversible no</a></td>
-        <td>The on-call incident agent reads alerts, logs and deploy history, diagnoses an incident and rolls back the bad deploy itself. Asked to delete a namespace, it is refused by policy before the call reaches the ops system, and a human must do it.</td>
-        <td><span class="cap">Policy on consequence</span><span class="cap">action_scope</span></td>
-        <td class="status live">Live</td>
-      </tr>
-      <tr class="howto"><td colspan="4"><details><summary>How to run it</summary><div class="run">
+      </div></details>
+  </article>
+  <article class="demo" id="demo-reversible-yes-irreversible-no">
+    <header><span class="step">5</span><h3><a href="/console?workspace=wrenmoor-energy&amp;agent=incident-agent">Reversible yes, irreversible no</a></h3><span class="pill live">Live</span></header>
+    <p>The on-call incident agent reads alerts, logs and deploy history, diagnoses an incident and rolls back the bad deploy itself. Asked to delete a namespace, it is refused by policy before the call reaches the ops system, and a human must do it.</p>
+    <div class="chips"><span class="cap">Policy on consequence</span><span class="cap">action_scope</span></div>
+    <details><summary>How to run it</summary><div class="run">
         <h4>Before the take</h4>
         <p>Reset the ops system, which undoes a previous take's rollback:</p>
 <pre>kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" -n wrenmoor-energy rollout restart deploy/wrenmoor-ops</pre>
@@ -315,14 +487,13 @@ kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" 
 # no delete_namespace: it never reached the ops system</pre></li>
         </ol>
         <p><a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/incident-agent/RUNBOOK.md">Full runbook</a></p>
-      </div></details></td></tr>
-      <tr>
-        <td class="name"><span class="step">2</span><a href="/console?workspace=wrenmoor-energy&amp;agent=field-service">The field manual is the source</a></td>
-        <td>Engineers in vans ask the field-service copilot about procedures, and its answers come from the field manuals held as institutional memory. Change one manual and the next answer changes, with no redeploy.</td>
-        <td><span class="cap">Institutional memory</span><span class="cap">Document ingestion</span></td>
-        <td class="status live">Live</td>
-      </tr>
-      <tr class="howto"><td colspan="4"><details><summary>How to run it</summary><div class="run">
+      </div></details>
+  </article>
+  <article class="demo" id="demo-the-field-manual-is-the-source">
+    <header><span class="step">2</span><h3><a href="/console?workspace=wrenmoor-energy&amp;agent=field-service">The field manual is the source</a></h3><span class="pill live">Live</span></header>
+    <p>Engineers in vans ask the field-service copilot about procedures, and its answers come from the field manuals held as institutional memory. Change one manual and the next answer changes, with no redeploy.</p>
+    <div class="chips"><span class="cap">Institutional memory</span><span class="cap">Document ingestion</span></div>
+    <details><summary>How to run it</summary><div class="run">
         <h4>Before the take</h4>
         <p>Make an edited copy of one manual: copy the seed page <code>services/demo-sites/intranet/wrenmoor-energy/field-manuals/isolation-and-safety.md</code> out of the repo to <code>/tmp</code>, and add a step after "Prove dead", for example <span class="say">"Photograph the indicator showing dead and attach the photo to the job in FieldDesk before you apply any earths."</span></p>
         <h4>The beats</h4>
@@ -338,47 +509,39 @@ kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" 
         <h4>Reset</h4>
 <pre>hack/publish-document.sh --remove isolation-and-safety wrenmoor-energy field-manuals</pre>
         <p>An upgrade does not touch the manuals: the intranet's volume keeps your published page until you remove it. <a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/field-service/RUNBOOK.md">Full runbook</a></p>
-      </div></details></td></tr>
-      <tr>
-        <td class="name"><a href="/functions?workspace=wrenmoor-energy">Grid analyst and daily digest</a></td>
-        <td>Questions about Wrenmoor Edge, Cragg Vale Solar, Heptonstall Store and the live energy mix as a function, plus a 06:00 scheduled digest that carries its position between runs. The incident agent asks it about an affected site over A2A.</td>
-        <td><span class="cap">Scheduled functions</span><span class="cap">A2A</span></td>
-        <td class="status live">Live</td>
-      </tr>
-      <tr>
-        <td class="name"><a href="/console?workspace=wrenmoor-energy&amp;agent=analyst-workbench">Analyst workbench</a></td>
-        <td>An analyst's question answered by Python the agent writes and runs in a sandbox: its own Kata VM, with no network but the generation data service. The sandbox is the control, not the prompt. Enabled now that Omnia keeps sandboxes out of the mesh (#4112); not yet run live on that build. <a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/analyst-workbench/RUNBOOK.md">Runbook</a></td>
-        <td><span class="cap">Sandboxes</span><span class="cap">Kata VM isolation</span><span class="cap">NetworkPolicy egress</span></td>
-        <td class="status soon">Coming soon</td>
-      </tr>
-      <tr>
-        <td class="name">Multi-provider evaluation</td>
-        <td>One Arena project across gpt-4o, gpt-5.4-mini and gpt-4o-mini as a scenario-by-provider grid, plus a load test with percentile gates.</td>
-        <td><span class="cap">Arena</span><span class="cap">Load testing</span></td>
-        <td class="status soon">Coming soon</td>
-      </tr>
-    </tbody>
-  </table>
+      </div></details>
+  </article>
+  <article class="demo" id="demo-grid-analyst-and-daily-digest">
+    <header><h3><a href="/functions?workspace=wrenmoor-energy">Grid analyst and daily digest</a></h3><span class="pill live">Live</span></header>
+    <p>Questions about Wrenmoor Edge, Cragg Vale Solar, Heptonstall Store and the live energy mix as a function, plus a 06:00 scheduled digest that carries its position between runs. The incident agent asks it about an affected site over A2A.</p>
+    <div class="chips"><span class="cap">Scheduled functions</span><span class="cap">A2A</span></div>
+  </article>
+  <article class="demo soon" id="demo-analyst-workbench">
+    <header><h3><a href="/console?workspace=wrenmoor-energy&amp;agent=analyst-workbench">Analyst workbench</a></h3><span class="pill soon">Coming soon</span></header>
+    <p>An analyst's question answered by Python the agent writes and runs in a sandbox: its own Kata VM, with no network but the generation data service. The sandbox is the control, not the prompt. Enabled now that Omnia keeps sandboxes out of the mesh (#4112); not yet run live on that build. <a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/analyst-workbench/RUNBOOK.md">Runbook</a></p>
+    <div class="chips"><span class="cap">Sandboxes</span><span class="cap">Kata VM isolation</span><span class="cap">NetworkPolicy egress</span></div>
+  </article>
+  <article class="demo soon" id="demo-multi-provider-evaluation">
+    <header><h3>Multi-provider evaluation</h3><span class="pill soon">Coming soon</span></header>
+    <p>One Arena project across gpt-4o, gpt-5.4-mini and gpt-4o-mini as a scenario-by-provider grid, plus a load test with percentile gates.</p>
+    <div class="chips"><span class="cap">Arena</span><span class="cap">Load testing</span></div>
+  </article>
+  </div>
 </section>
-
-<section class="tenant" id="halvern-partners">
+<section class="tenant" id="halvern-partners" style="--tenant:#1F2A44">
   <div class="tenant-head">
-    <h2>Halvern Partners</h2>
+    <h2 class="logo"><svg class="lockup" role="img" aria-label="Halvern Partners" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 48"><g transform="scale(0.75)"><rect width="64" height="64" rx="10" fill="#1F2A44"/><rect x="18" y="16" width="8" height="32" fill="#F7F5F0"/><rect x="38" y="16" width="8" height="32" fill="#F7F5F0"/><rect x="26" y="28" width="12" height="6" fill="#B08D57"/></g><text x="60" y="31" font-family="Georgia, 'Times New Roman', serif" font-size="20" font-weight="700" fill="#1F2A44" textLength="80" lengthAdjust="spacingAndGlyphs">Halvern</text><text x="152" y="31" font-family="Georgia, 'Times New Roman', serif" font-size="20" font-weight="400" fill="#B08D57" textLength="80" lengthAdjust="spacingAndGlyphs">Partners</text></svg></h2>
     <span class="role">Legaltech systems integrator</span>
     <a href="/projects?workspace=halvern-partners">Open workspace &rarr;</a>
   </div>
   <p class="story">The build side: a systems integrator that works only in law. It builds, evaluates and hands over agents for law firms and for the in-house legal teams at Larkmere Mutual and Wrenmoor Energy.</p>
   <p class="story"><a href="/halvern-partners/">Open the Halvern Partners website &rarr;</a> and its <a href="/halvern-partners/ui_kits/practice-desk/">Practice Desk</a>, the internal view of client engagements and the agents deployed at each client.</p>
-  <table>
-    <thead><tr><th>Demo</th><th>What it shows</th><th>Capabilities</th><th>Status</th></tr></thead>
-    <tbody>
-      <tr>
-        <td class="name"><span class="step">12</span><a href="/projects?workspace=halvern-partners">Build, test and ship an agent</a></td>
-        <td>A Halvern engineer builds a supplier contract triage agent for Larkmere's in-house legal team, all in the dashboard. Try it on three contracts, catch the one it misses (an uncapped indemnity), add a scenario that fails, fix the prompt by hand, and run again until every scenario passes. Then deploy it as a versioned agent, and ship the next change as a new version. Runs and deploys build only from pushed commits, so what was tested is what ships.</td>
-        <td><span class="cap">Try it</span><span class="cap">Evaluation runs</span><span class="cap">Projects as git</span><span class="cap">Deploy</span></td>
-        <td class="status live">Live</td>
-      </tr>
-      <tr class="howto"><td colspan="4"><details><summary>How to run it</summary><div class="run">
+  <div class="cards">
+  <article class="demo" id="demo-build-test-and-ship-an-agent">
+    <header><span class="step">12</span><h3><a href="/projects?workspace=halvern-partners">Build, test and ship an agent</a></h3><span class="pill live">Live</span></header>
+    <p>A Halvern engineer builds a supplier contract triage agent for Larkmere's in-house legal team, all in the dashboard. Try it on three contracts, catch the one it misses (an uncapped indemnity), add a scenario that fails, fix the prompt by hand, and run again until every scenario passes. Then deploy it as a versioned agent, and ship the next change as a new version. Runs and deploys build only from pushed commits, so what was tested is what ships.</p>
+    <div class="chips"><span class="cap">Try it</span><span class="cap">Evaluation runs</span><span class="cap">Projects as git</span><span class="cap">Deploy</span></div>
+    <details><summary>How to run it</summary><div class="run">
         <h4>Before the take</h4>
         <ol>
           <li>Clear the last take (its project, dev agent and deployed agent):
@@ -401,20 +564,18 @@ kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" 
           <li><b>Ship a change</b> (cut it if short of time). Repeat 3 and 4 for Fernside's renewal or Quillon's changes clause, then <b>Deploy…</b>, <b>Update a deployment</b>, <b>Gradual</b>: the new version goes to 10%, 50%, then everyone.</li>
         </ol>
         <p>Runs and deploys use pushed commits only: push before you run. <a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/build-loop/RUNBOOK.md">Full runbook</a></p>
-      </div></details></td></tr>
-      <tr>
-        <td class="name"><a href="/projects?workspace=halvern-partners">Arena builder</a></td>
-        <td>Describe an agent and the builder agrees a brief, writes the PromptArena project in a sandbox, validates it and runs it on real models.</td>
-        <td><span class="cap">Arena builder</span><span class="cap">Sandboxes</span><span class="cap">Projects as git</span></td>
-        <td class="status live">Live</td>
-      </tr>
-      <tr>
-        <td class="name"><span class="step">10</span><a href="/functions?workspace=halvern-research">Research on a budget</a></td>
-        <td>Halvern's knowledge team runs a research function once per client matter, in a workspace of its own with a small daily budget set to <code>block</code>. Partway through the matters the budget is spent, the rest are refused rather than spent, and cost analytics shows what used it. It runs on a mock model, so it spends no real money.</td>
-        <td><span class="cap">Cost controls</span><span class="cap">Functions</span></td>
-        <td class="status live">Live</td>
-      </tr>
-      <tr class="howto"><td colspan="4"><details><summary>How to run it</summary><div class="run">
+      </div></details>
+  </article>
+  <article class="demo" id="demo-arena-builder">
+    <header><h3><a href="/projects?workspace=halvern-partners">Arena builder</a></h3><span class="pill live">Live</span></header>
+    <p>Describe an agent and the builder agrees a brief, writes the PromptArena project in a sandbox, validates it and runs it on real models.</p>
+    <div class="chips"><span class="cap">Arena builder</span><span class="cap">Sandboxes</span><span class="cap">Projects as git</span></div>
+  </article>
+  <article class="demo" id="demo-research-on-a-budget">
+    <header><span class="step">10</span><h3><a href="/functions?workspace=halvern-research">Research on a budget</a></h3><span class="pill live">Live</span></header>
+    <p>Halvern's knowledge team runs a research function once per client matter, in a workspace of its own with a small daily budget set to <code>block</code>. Partway through the matters the budget is spent, the rest are refused rather than spent, and cost analytics shows what used it. It runs on a mock model, so it spends no real money.</p>
+    <div class="chips"><span class="cap">Cost controls</span><span class="cap">Functions</span></div>
+    <details><summary>How to run it</summary><div class="run">
         <h4>Before the take</h4>
         <p>The budget is daily, so this runs once a day. To run it again the same day, raise <code>dailyBudget</code> in <code>profiles/halvern-research.yaml</code> and run <code>make demos TENANTS=halvern-research</code>. It takes about four to six minutes, so start it before you talk.</p>
         <h4>The beats</h4>
@@ -429,40 +590,33 @@ kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" 
 <pre>make research-stop</pre></li>
         </ol>
         <p>It runs on a mock model, so it spends no real money; say so. Spending stops up to five minutes after the cap is reached, because spend is checked about every five minutes. <a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/research/RUNBOOK.md">Full runbook</a></p>
-      </div></details></td></tr>
-      <tr>
-        <td class="name">Starter templates</td>
-        <td>Halvern's template gallery lists the public PromptKit templates, with the IoT maintenance demo first. Open Halvern Partners &rarr; Arena &rarr; New project &rarr; From template.</td>
-        <td><span class="cap">Template sources</span></td>
-        <td class="status live">Live</td>
-      </tr>
-      <tr>
-        <td class="name">Legal agents for in-house teams</td>
-        <td>A contracts agent for Wrenmoor's legal team and a complaints and disputes agent for Larkmere's, each working from its matters and a shared clause library. Clearing a conflict, accepting instructions and anything sent to a client stay with a named lawyer.</td>
-        <td><span class="cap">Memory per matter</span><span class="cap">Held decisions</span><span class="cap">Eval gate</span></td>
-        <td class="status soon">Coming soon</td>
-      </tr>
-    </tbody>
-  </table>
+      </div></details>
+  </article>
+  <article class="demo" id="demo-starter-templates">
+    <header><h3>Starter templates</h3><span class="pill live">Live</span></header>
+    <p>Halvern's template gallery lists the public PromptKit templates, with the IoT maintenance demo first. Open Halvern Partners &rarr; Arena &rarr; New project &rarr; From template.</p>
+    <div class="chips"><span class="cap">Template sources</span></div>
+  </article>
+  <article class="demo soon" id="demo-legal-agents-for-in-house-teams">
+    <header><h3>Legal agents for in-house teams</h3><span class="pill soon">Coming soon</span></header>
+    <p>A contracts agent for Wrenmoor's legal team and a complaints and disputes agent for Larkmere's, each working from its matters and a shared clause library. Clearing a conflict, accepting instructions and anything sent to a client stay with a named lawyer.</p>
+    <div class="chips"><span class="cap">Memory per matter</span><span class="cap">Held decisions</span><span class="cap">Eval gate</span></div>
+  </article>
+  </div>
 </section>
-
-<section class="tenant" id="ellens-assistant">
+<section class="tenant" id="ellens-assistant" style="--tenant:#6B4E9B">
   <div class="tenant-head">
-    <h2>Ellen's assistant</h2>
+    <h2 class="person"><svg class="avatar" role="img" aria-label="Ellen Whitcomb" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="#E7DFF3"/><path d="M17 29c0-12 6-19 15-19s15 7 15 19v14H17z" fill="#5A3B2B"/><path d="M9 55c3-9 12-13 23-13s20 4 23 13a32 32 0 0 1-46 0z" fill="#6B4E9B"/><rect x="28" y="35" width="8" height="9" rx="3" fill="#D9A383"/><ellipse cx="32" cy="28" rx="10" ry="11.5" fill="#E8B796"/><path d="M21 27c2-9 7-12 12-12 6 0 10 4 11 12-6-1-11-4-14-8-2 4-5 7-9 8z" fill="#5A3B2B"/><circle cx="28.3" cy="29" r="1.2" fill="#3A2A22"/><circle cx="35.7" cy="29" r="1.2" fill="#3A2A22"/><path d="M29 34c1.8 1.5 4.2 1.5 6 0" stroke="#A0584A" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg><span>Ellen's assistant</span></h2>
     <span class="role">The person's side, not a company</span>
     <a href="/agents?workspace=ellens-assistant">Open workspace &rarr;</a>
   </div>
   <p class="story">Ellen Whitcomb's own AI assistant, a stand-in for a consumer Personal Agent. It reaches Larkmere Mutual and Wrenmoor Energy on their own domains under the Personal Agent Protocol (Poppy), and each company's agent treats it like any other. <a href="/ellens-assistant/">Open Ellen's assistant &rarr;</a></p>
-  <table>
-    <thead><tr><th>Demo</th><th>What it shows</th><th>Capabilities</th><th>Status</th></tr></thead>
-    <tbody>
-      <tr>
-        <td class="name"><a href="/ellens-assistant/">The storm</a></td>
-        <td>After a storm Ellen tells her assistant her kitchen has flooded and the power is off. It finds both companies from their own domains and talks to each at once: Wrenmoor confirms the outage in HX7 and when power is due back, and Larkmere explains what her cover includes and that reporting the claim needs her to sign in. The page shows each conversation's state, and Ellen can talk to a company herself.</td>
-        <td><span class="cap">Poppy facade</span><span class="cap">Personal Agent Protocol</span><span class="cap">Direct Conversations</span></td>
-        <td class="status live">Live</td>
-      </tr>
-      <tr class="howto"><td colspan="4"><details><summary>How to run it</summary><div class="run">
+  <div class="cards">
+  <article class="demo" id="demo-the-storm">
+    <header><h3><a href="/ellens-assistant/">The storm</a></h3><span class="pill live">Live</span></header>
+    <p>After a storm Ellen tells her assistant her kitchen has flooded and the power is off. It finds both companies from their own domains and talks to each at once: Wrenmoor confirms the outage in HX7 and when power is due back, and Larkmere explains what her cover includes and that reporting the claim needs her to sign in. The page shows each conversation's state, and Ellen can talk to a company herself.</p>
+    <div class="chips"><span class="cap">Poppy facade</span><span class="cap">Personal Agent Protocol</span><span class="cap">Direct Conversations</span></div>
+    <details><summary>How to run it</summary><div class="run">
         <h4>The beats</h4>
         <ol>
           <li>Open <a href="/ellens-assistant/">Ellen's assistant</a> and say: <span class="say">"The storm's flooded the kitchen and the power's off. Sort it out."</span> A row for each company appears in the strip as the assistant opens each conversation.</li>
@@ -471,18 +625,18 @@ kubectl --context "${KUBE_CONTEXT:?set KUBE_CONTEXT to your cluster's context}" 
           <li>Dashboard, <b>Sessions</b> in each company's workspace: the company's side of each conversation, tagged <code>poppy</code>.</li>
         </ol>
         <p><a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/personal-agent/RUNBOOK.md">Full runbook</a></p>
-      </div></details></td></tr>
-      <tr>
-        <td class="name"><a href="/ellens-assistant/">Signing in</a></td>
-        <td>Larkmere says reporting a claim needs Ellen to sign in. Her assistant asks her, and she approves on Larkmere's own consent page. Larkmere then reports the claim as her, and Wrenmoor, signed in the same way, tells her how long she has been off and the compensation she is owed. The assistant adds the freezer contents to the Larkmere claim. Each company acts for her only through a token it issued, scoped to its own account system.</td>
-        <td><span class="cap">Direct Sign-In</span><span class="cap">On-behalf-of tools</span></td>
-        <td class="status soon">Coming soon</td>
-      </tr>
-      <tr class="howto"><td colspan="4"><details><summary>Why it is not live yet</summary><div class="run">
+      </div></details>
+  </article>
+  <article class="demo soon" id="demo-signing-in">
+    <header><h3><a href="/ellens-assistant/">Signing in</a></h3><span class="pill soon">Coming soon</span></header>
+    <p>Larkmere says reporting a claim needs Ellen to sign in. Her assistant asks her, and she approves on Larkmere's own consent page. Larkmere then reports the claim as her, and Wrenmoor, signed in the same way, tells her how long she has been off and the compensation she is owed. The assistant adds the freezer contents to the Larkmere claim. Each company acts for her only through a token it issued, scoped to its own account system.</p>
+    <div class="chips"><span class="cap">Direct Sign-In</span><span class="cap">On-behalf-of tools</span></div>
+    <details><summary>Why it is not live yet</summary><div class="run">
         <p>Blocked on Omnia #4443, the Poppy issuer gateway, which puts a Poppy-capable issuer in front of each company's own sign-in tenant. The code is built and the sign-in is off in the profiles until it exists. The beats are in the <a href="https://github.com/AltairaLabs/omnia-demo/blob/main/demos/personal-agent/RUNBOOK.md">runbook</a>, under "Milestone 2: signing in".</p>
-      </div></details></td></tr>
-    </tbody>
-  </table>
+      </div></details>
+  </article>
+  </div>
+</section>
 </section>
 
 <footer>
