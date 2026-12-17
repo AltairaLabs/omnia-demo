@@ -1649,7 +1649,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: stub
-          image: ghcr.io/altairalabs/omnia-demo-mortgage-underwriting:sha-682590d
+          image: ghcr.io/altairalabs/omnia-demo-mortgage-underwriting:sha-7060a2b
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -1707,7 +1707,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: stub
-          image: ghcr.io/altairalabs/omnia-demo-mortgage-underwriting:sha-682590d
+          image: ghcr.io/altairalabs/omnia-demo-mortgage-underwriting:sha-7060a2b
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -1789,7 +1789,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: intranet
-          image: ghcr.io/altairalabs/omnia-demo-sites:sha-4a51c3d
+          image: ghcr.io/altairalabs/omnia-demo-sites:sha-7060a2b
           imagePullPolicy: IfNotPresent
           args:
             - --intranet
@@ -1861,7 +1861,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: stub
-          image: ghcr.io/altairalabs/omnia-demo-mortgage-underwriting:sha-682590d
+          image: ghcr.io/altairalabs/omnia-demo-mortgage-underwriting:sha-7060a2b
           imagePullPolicy: IfNotPresent
           args:
             - --account-api
@@ -1934,7 +1934,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: site
-          image: ghcr.io/altairalabs/omnia-demo-sites:sha-682590d
+          image: ghcr.io/altairalabs/omnia-demo-sites:sha-7060a2b
           imagePullPolicy: IfNotPresent
           args:
             - --site
@@ -1997,7 +1997,7 @@ spec:
           restartPolicy: OnFailure
           containers:
             - name: ingest
-              image: ghcr.io/altairalabs/omnia-demo-memory-ingestion:sha-4a51c3d
+              image: ghcr.io/altairalabs/omnia-demo-memory-ingestion:sha-7060a2b
               imagePullPolicy: IfNotPresent
               env:
                 - { name: MEMORY_API_URL, value: "http://memory-wrenmoor-energy-default.wrenmoor-energy.svc.cluster.local:8080" }
@@ -2595,7 +2595,7 @@ metadata:
   labels:
     app.kubernetes.io/part-of: omnia-demo
 spec:
-  image: "ghcr.io/altairalabs/omnia-demo-analyst-sandbox:0.2.0"
+  image: "ghcr.io/altairalabs/omnia-demo-analyst-sandbox:sha-7060a2b"
   imagePullPolicy: IfNotPresent
   args: ["-addr=:8080", "-workspace=/workspace"]
   env:

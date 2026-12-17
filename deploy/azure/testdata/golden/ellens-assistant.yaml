@@ -377,7 +377,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: page
-          image: ghcr.io/altairalabs/omnia-demo-sites:0.2.0
+          image: ghcr.io/altairalabs/omnia-demo-sites:sha-7060a2b
           imagePullPolicy: IfNotPresent
           args:
             - --site
@@ -466,7 +466,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: personal-agent
-          image: ghcr.io/altairalabs/omnia-demo-personal-agent:0.2.0
+          image: ghcr.io/altairalabs/omnia-demo-personal-agent:sha-7060a2b
           imagePullPolicy: IfNotPresent
           args:
             - --base-url
