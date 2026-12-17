@@ -1,0 +1,8 @@
+{"items":[
+ {"metadata":{"name":"other"},"data":{"action.reset-claims":"echo reset\n"}},
+ {"metadata":{"name":"demo-actions"},"data":{
+   "action.flood-rule-on":"kubectl replace -f \"$ACTION_FILES/flood-rule-on.yaml\"\n",
+   "file.flood-rule-on.yaml":"kind: ToolPolicy\n",
+   "action.publish-flood-page":"publish-document \"$ACTION_FILES/flood-claims.md\" larkmere-mutual member-guidance\n",
+   "timeout.publish-flood-page":"25m"}}
+]}
