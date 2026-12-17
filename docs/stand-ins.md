@@ -452,8 +452,9 @@ what sits behind and beside it.
   - **The demo actions service can publish too.** A presenter's button
     (`publish-flood-page`, `publish-manual-update` and their resets) runs
     `hack/publish-document.sh` in-cluster, through the API server's service
-    proxy on `intranet`, under the demo-actions ServiceAccount (its Role in
-    the tenant's namespace grants `services/proxy` on `intranet` only). That
+    proxy on `intranet`, as the tenant's `demo-actions-runner` ServiceAccount
+    (the service impersonates it; its Role grants `services/proxy` on
+    `intranet` only, in that namespace only). That
     is cluster rights, as the port-forward is, and no network path is added.
     It writes only the fixed pages the chart ships (`files/actions/`); anyone
     signed in to the dashboard can press the button, and the service logs each

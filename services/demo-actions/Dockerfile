@@ -17,7 +17,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} GOWORK=off \
 FROM alpine:3.21
 ARG TARGETARCH=amd64
 ARG KUBECTL_VERSION=v1.36.6
-RUN apk add --no-cache bash curl jq ca-certificates && \
+RUN apk add --no-cache bash curl jq ca-certificates tini && \
     curl -fsSLo /usr/local/bin/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl" && \
     curl -fsSLo /tmp/kubectl.sha256 "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl.sha256" && \
     echo "$(cat /tmp/kubectl.sha256)  /usr/local/bin/kubectl" | sha256sum -c - && \
@@ -26,4 +26,5 @@ COPY --from=build /out/demo-actions /usr/local/bin/demo-actions
 COPY hack/publish-document.sh /usr/local/bin/publish-document
 ENV PUBLISH_IN_CLUSTER=1
 USER 65532:65532
-ENTRYPOINT ["/usr/local/bin/demo-actions"]
+# tini as PID 1 reaps what a killed snippet leaves behind.
+ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/demo-actions"]

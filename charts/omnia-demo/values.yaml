@@ -964,8 +964,8 @@ catalogue:
 # Each catalogue runbook step that was a command is a button. The button POSTs
 # to <catalogue.path>/run/<namespace>/<name>, behind the catalogue's sign-in,
 # and the service runs that action: a bash snippet a tenant release declared
-# here, under the service's own ServiceAccount, with the rights each tenant's
-# Role (below) gives it. Nothing from the request but the namespace and name
+# here, as that tenant's runner ServiceAccount (demo-actions-runner, by
+# impersonation), which holds the tenant's Role (below) and nothing else. Nothing from the request but the namespace and name
 # reaches it. Nothing is cluster-scoped.
 # ---------------------------------------------------------------------------
 actions:

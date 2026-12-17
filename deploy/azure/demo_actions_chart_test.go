@@ -68,22 +68,45 @@ func TestActionsTenantConfigMapAndRole(t *testing.T) {
 	if cm == nil {
 		t.Fatal("no ConfigMap/demo-actions")
 	}
-	if cm["metadata"].(map[string]any)["labels"].(map[string]any)["omnia-demo.altairalabs.ai/actions"] != "true" {
-		t.Errorf("labels %v", cm["metadata"])
-	}
 	data := cm["data"].(map[string]any)
 	for k, v := range map[string]string{"action.reset": "echo reset", "timeout.reset": "25m", "file.x.yaml": "kind: X"} {
 		if strings.TrimSpace(data[k].(string)) != v {
 			t.Errorf("%s = %q", k, data[k])
 		}
 	}
+	// The tenant's rights go to its own runner, in its own namespace.
+	if docs["ServiceAccount/demo-actions-runner"] == nil {
+		t.Fatal("no ServiceAccount/demo-actions-runner")
+	}
 	rb := docs["RoleBinding/demo-actions"]
 	if rb == nil || docs["Role/demo-actions"] == nil {
 		t.Fatal("no Role/RoleBinding demo-actions")
 	}
 	sub := rb["subjects"].([]any)[0].(map[string]any)
-	if sub["name"] != "demo-actions" || sub["namespace"] != "halvern-partners" || sub["kind"] != "ServiceAccount" {
-		t.Errorf("subject %v", sub)
+	if sub["name"] != "demo-actions-runner" || sub["namespace"] != "memtest" || sub["kind"] != "ServiceAccount" {
+		t.Errorf("runner subject %v", sub)
+	}
+	// The service may only read this ConfigMap and act as the runner.
+	srb := docs["RoleBinding/demo-actions-service"]
+	if srb == nil {
+		t.Fatal("no RoleBinding/demo-actions-service")
+	}
+	ssub := srb["subjects"].([]any)[0].(map[string]any)
+	if ssub["name"] != "demo-actions" || ssub["namespace"] != "halvern-partners" {
+		t.Errorf("service subject %v", ssub)
+	}
+	rules := docs["Role/demo-actions-service"]["rules"].([]any)
+	if len(rules) != 2 {
+		t.Fatalf("service rules %v", rules)
+	}
+	want := map[string]string{"configmaps": "get|demo-actions", "serviceaccounts": "impersonate|demo-actions-runner"}
+	for _, r := range rules {
+		m := r.(map[string]any)
+		res := toStrings(m["resources"])[0]
+		got := strings.Join(toStrings(m["verbs"]), ",") + "|" + strings.Join(toStrings(m["resourceNames"]), ",")
+		if want[res] != got {
+			t.Errorf("service rule on %s: %s, want %s", res, got, want[res])
+		}
 	}
 }
 

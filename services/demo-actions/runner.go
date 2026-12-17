@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -71,6 +72,36 @@ type Runner struct {
 	latest map[string]*Run
 	// OnDone, when set, is called after each run ends (the server logs it).
 	OnDone func(*Run)
+	// SADir is the service's ServiceAccount mount. When set, each snippet runs
+	// as its own tenant's runner (<ns>/demo-actions-runner) by impersonation:
+	// the tenant's Role is bound to that runner, so a snippet can do nothing
+	// outside its own namespace.
+	SADir string
+}
+
+// runnerUser is the identity a tenant's snippets act as.
+func runnerUser(ns string) string { return "system:serviceaccount:" + ns + ":demo-actions-runner" }
+
+// kubeconfig points kubectl at the API server with the service's token,
+// acting as the tenant's runner.
+func kubeconfig(saDir, ns string) string {
+	return `apiVersion: v1
+kind: Config
+clusters:
+  - name: in-cluster
+    cluster:
+      server: https://kubernetes.default.svc
+      certificate-authority: ` + saDir + `/ca.crt
+users:
+  - name: runner
+    user:
+      tokenFile: ` + saDir + `/token
+      as: ` + runnerUser(ns) + `
+contexts:
+  - name: runner
+    context: { cluster: in-cluster, user: runner, namespace: ` + ns + ` }
+current-context: runner
+`
 }
 
 func NewRunner() *Runner { return &Runner{latest: map[string]*Run{}} }
@@ -93,12 +124,12 @@ func (rn *Runner) Start(id string, a Action) *Run {
 	}
 	r := &Run{ID: id, Started: time.Now(), state: StateRunning}
 	rn.latest[id] = r
-	go rn.run(r, a)
+	go rn.run(r, a, rn.SADir)
 	return r
 }
 
-func (rn *Runner) run(r *Run, a Action) {
-	code := execute(r, r.ID, a)
+func (rn *Runner) run(r *Run, a Action, saDir string) {
+	code := execute(r, r.ID, a, saDir)
 	r.mu.Lock()
 	r.exitCode = code
 	r.ended = time.Now()
@@ -116,7 +147,7 @@ func (rn *Runner) run(r *Run, a Action) {
 // execute runs the snippet under bash -euo pipefail with its files in a fresh
 // directory and a fixed environment: nothing of the service's own environment
 // but PATH and the in-cluster API address, and nothing from the request.
-func execute(out *Run, id string, a Action) int {
+func execute(out *Run, id string, a Action, saDir string) int {
 	ns, _, _ := strings.Cut(id, "/")
 	dir, err := os.MkdirTemp("", "action-")
 	if err != nil {
@@ -134,6 +165,15 @@ func execute(out *Run, id string, a Action) int {
 			return -1
 		}
 	}
+	var asRunner []string
+	if saDir != "" {
+		kc := filepath.Join(dir, ".kubeconfig")
+		if err := os.WriteFile(kc, []byte(kubeconfig(saDir, ns)), 0o600); err != nil {
+			fmt.Fprintf(out, "could not write the kubeconfig: %v\n", err)
+			return -1
+		}
+		asRunner = []string{"KUBECONFIG=" + kc, "PUBLISH_IMPERSONATE=" + runnerUser(ns)}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), a.Timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "bash", "-euo", "pipefail", "-c", a.Script)
@@ -144,6 +184,7 @@ func execute(out *Run, id string, a Action) int {
 		"ACTION_FILES=" + dir,
 		"ACTION_NAMESPACE=" + ns,
 	}
+	cmd.Env = append(cmd.Env, asRunner...)
 	for _, k := range []string{"KUBERNETES_SERVICE_HOST", "KUBERNETES_SERVICE_PORT", "PUBLISH_IN_CLUSTER"} {
 		if v, ok := os.LookupEnv(k); ok {
 			cmd.Env = append(cmd.Env, k+"="+v)
@@ -151,6 +192,11 @@ func execute(out *Run, id string, a Action) int {
 	}
 	cmd.Stdout = out
 	cmd.Stderr = out
+	// The snippet runs in its own process group and a timeout kills the whole
+	// group: killing only bash would leave a rollout wait, a kubectl or a
+	// publish-document running on after the run is reported failed.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	// A child that keeps the output pipe open can't hold the run past its end.
 	cmd.WaitDelay = 2 * time.Second
 	err = cmd.Run()

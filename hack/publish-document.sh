@@ -43,7 +43,8 @@
 # pod's ServiceAccount token instead of a port-forward. That needs
 # services/proxy on intranet, a cluster right just as the port-forward was, and
 # no new network path to the intranet. PUBLISH_SA_DIR overrides where the token
-# and ca.crt are read from (tests).
+# and ca.crt are read from (tests); PUBLISH_IMPERSONATE, when set, is the user
+# the write acts as (the demo actions service's per-tenant runner).
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -147,6 +148,11 @@ elif [ "${PUBLISH_IN_CLUSTER:-0}" = 1 ]; then
   # The token goes in a header file, not on curl's command line.
   hdr="$(mktemp)"
   printf 'Authorization: Bearer %s\n' "$(cat "$sa_dir/token")" >"$hdr"
+  # From the demo actions service, act as the tenant's runner ServiceAccount
+  # (the identity its Role is bound to), as its kubectl does.
+  if [ -n "${PUBLISH_IMPERSONATE:-}" ]; then
+    printf 'Impersonate-User: %s\n' "$PUBLISH_IMPERSONATE" >>"$hdr"
+  fi
   url="https://kubernetes.default.svc/api/v1/namespaces/$tenant/services/intranet:8080/proxy$path"
   if [ "$mode" = publish ]; then
     code="$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -X PUT --cacert "$sa_dir/ca.crt" -H "@$hdr" \

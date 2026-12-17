@@ -26,6 +26,14 @@ spec:
         - port: 8080
           protocol: TCP
 ---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-actions-runner
+  namespace: wrenmoor-energy
+automountServiceAccountToken: false
+---
 # Source: omnia-demo/templates/ingest.yaml
 # Ingests the company's documents as institutional memory, on a schedule. The
 # connector crawls the company's intranet (templates/intranet.yaml) over HTTP,
@@ -511,16 +519,16 @@ data:
     }
 ---
 # Source: omnia-demo/templates/demo-actions-tenant.yaml
-# This tenant's demo actions, which the demo actions service (in halvern-partners)
-# reads from this labelled ConfigMap and runs with this Role. Keys:
+# This tenant's demo actions. The demo actions service (in halvern-partners) reads
+# this ConfigMap, and only this one, and runs each snippet as this tenant's
+# runner ServiceAccount (by impersonation), which holds the Role below: a
+# snippet can act only in this namespace, whatever it says. Keys:
 # action.<name> (the snippet), timeout.<name>, file.<filename>.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: demo-actions
   namespace: wrenmoor-energy
-  labels:
-    omnia-demo.altairalabs.ai/actions: "true"
 data:
   action.proof-irreversible-refusal: "kubectl -n wrenmoor-energy logs deploy/incident-agent --all-containers --since=10m \\\n  | grep broker_tool_decision || echo \"No proof line yet: run the beat first.\"\n"
   action.proof-ops-untouched: "kubectl -n wrenmoor-energy logs deploy/wrenmoor-ops --since=10m \\\n  | grep 'tool request' || echo \"No tool requests in the last 10 minutes.\"\n"
@@ -1428,16 +1436,13 @@ spec:
       storage: 64Mi
 ---
 # Source: omnia-demo/templates/demo-actions-tenant.yaml
+# What this tenant's snippets may do, held by its runner.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: demo-actions
   namespace: wrenmoor-energy
 rules:
-  # Read this tenant's actions.
-  - apiGroups: [""]
-    resources: [configmaps]
-    verbs: [get, list]
   # Proofs: the log lines a demo points at.
   - apiGroups: [""]
     resources: [pods]
@@ -1482,6 +1487,24 @@ rules:
     - get
 ---
 # Source: omnia-demo/templates/demo-actions-tenant.yaml
+# All the service itself may do here: read this tenant's actions and act as
+# its runner.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-actions-service
+  namespace: wrenmoor-energy
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [demo-actions]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    resourceNames: [demo-actions-runner]
+    verbs: [impersonate]
+---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
@@ -1491,6 +1514,21 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: demo-actions
+subjects:
+  - kind: ServiceAccount
+    name: demo-actions-runner
+    namespace: wrenmoor-energy
+---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-actions-service
+  namespace: wrenmoor-energy
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-actions-service
 subjects:
   - kind: ServiceAccount
     name: demo-actions

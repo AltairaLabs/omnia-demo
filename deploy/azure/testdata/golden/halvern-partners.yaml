@@ -1,11 +1,20 @@
 ---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-actions-runner
+  namespace: halvern-partners
+automountServiceAccountToken: false
+---
 # Source: omnia-demo/templates/demo-actions.yaml
 # The demo actions service (services/demo-actions). The catalogue's nginx
 # proxies <catalogue.path>/run/ here behind the dashboard sign-in, and the
 # service checks the session again itself: the workspace's isolation policy
 # admits every pod in this namespace, so a NetworkPolicy here could not make
-# the catalogue its only caller. Its rights are the Roles tenant releases
-# bind to this ServiceAccount (demo-actions-tenant.yaml).
+# the catalogue its only caller. In each tenant it may only read that
+# tenant's actions ConfigMap and impersonate the tenant's runner, which holds
+# the tenant's rights (demo-actions-tenant.yaml).
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -835,30 +844,27 @@ data:
     }
 ---
 # Source: omnia-demo/templates/demo-actions-tenant.yaml
-# This tenant's demo actions, which the demo actions service (in halvern-partners)
-# reads from this labelled ConfigMap and runs with this Role. Keys:
+# This tenant's demo actions. The demo actions service (in halvern-partners) reads
+# this ConfigMap, and only this one, and runs each snippet as this tenant's
+# runner ServiceAccount (by impersonation), which holds the Role below: a
+# snippet can act only in this namespace, whatever it says. Keys:
 # action.<name> (the snippet), timeout.<name>, file.<filename>.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: demo-actions
   namespace: halvern-partners
-  labels:
-    omnia-demo.altairalabs.ai/actions: "true"
 data:
   action.build-loop-reset: "ids=\"$(kubectl -n halvern-partners get arenaprojects -o name | sed 's|.*/||' | grep -E '^contract-triage-[a-z0-9]{8}$' || true)\"\nfor id in $ids; do\n  echo \"Deleting project $id and what Omnia made for it\"\n  kubectl -n halvern-partners delete agentruntime,promptpacksource,promptpack -l \"omnia.altairalabs.ai/arena-project=$id\" --ignore-not-found >/dev/null\n  kubectl -n halvern-partners delete arenaproject \"$id\" --ignore-not-found >/dev/null\ndone\nif kubectl -n halvern-partners get agentruntime contract-triage >/dev/null 2>&1; then\n  echo \"Deleting agent contract-triage\"\n  kubectl -n halvern-partners delete agentruntime contract-triage >/dev/null\nfi\necho \"halvern-partners ready for a take\"\n"
 ---
 # Source: omnia-demo/templates/demo-actions-tenant.yaml
+# What this tenant's snippets may do, held by its runner.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: demo-actions
   namespace: halvern-partners
 rules:
-  # Read this tenant's actions.
-  - apiGroups: [""]
-    resources: [configmaps]
-    verbs: [get, list]
   # Proofs: the log lines a demo points at.
   - apiGroups: [""]
     resources: [pods]
@@ -886,6 +892,24 @@ rules:
     - delete
 ---
 # Source: omnia-demo/templates/demo-actions-tenant.yaml
+# All the service itself may do here: read this tenant's actions and act as
+# its runner.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-actions-service
+  namespace: halvern-partners
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [demo-actions]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    resourceNames: [demo-actions-runner]
+    verbs: [impersonate]
+---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
@@ -895,6 +919,21 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: demo-actions
+subjects:
+  - kind: ServiceAccount
+    name: demo-actions-runner
+    namespace: halvern-partners
+---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-actions-service
+  namespace: halvern-partners
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-actions-service
 subjects:
   - kind: ServiceAccount
     name: demo-actions

@@ -2,5 +2,5 @@
 # Fake kubectl for the tests: logs its argv, prints $FAKE_CM_JSON, or fails
 # when FAKE_FAIL is set.
 printf '%s\n' "$*" >>"${FAKE_LOG:-/dev/null}"
-[ -z "${FAKE_FAIL:-}" ] || { echo "forbidden" >&2; exit 1; }
+[ -z "${FAKE_FAIL:-}" ] || { echo "$FAKE_FAIL" >&2; exit 1; }
 cat "$FAKE_CM_JSON"

@@ -5,8 +5,9 @@
 # proxies <catalogue.path>/run/ here behind the dashboard sign-in, and the
 # service checks the session again itself: the workspace's isolation policy
 # admits every pod in this namespace, so a NetworkPolicy here could not make
-# the catalogue its only caller. Its rights are the Roles tenant releases
-# bind to this ServiceAccount (demo-actions-tenant.yaml).
+# the catalogue its only caller. In each tenant it may only read that
+# tenant's actions ConfigMap and impersonate the tenant's runner, which holds
+# the tenant's rights (demo-actions-tenant.yaml).
 apiVersion: v1
 kind: ServiceAccount
 metadata:

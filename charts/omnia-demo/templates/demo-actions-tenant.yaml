@@ -2,16 +2,16 @@
 {{- $ns := .Values.namespace }}
 {{- $a := .Values.actions }}
 {{- $sa := required "actions.serviceAccount.namespace is required when actions.items is set (the namespace of the release with the catalogue)" $a.serviceAccount.namespace }}
-# This tenant's demo actions, which the demo actions service (in {{ $sa }})
-# reads from this labelled ConfigMap and runs with this Role. Keys:
+# This tenant's demo actions. The demo actions service (in {{ $sa }}) reads
+# this ConfigMap, and only this one, and runs each snippet as this tenant's
+# runner ServiceAccount (by impersonation), which holds the Role below: a
+# snippet can act only in this namespace, whatever it says. Keys:
 # action.<name> (the snippet), timeout.<name>, file.<filename>.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: demo-actions
   namespace: {{ $ns }}
-  labels:
-    omnia-demo.altairalabs.ai/actions: "true"
 data:
   {{- range $name, $script := $a.items }}
   action.{{ $name }}: {{ tpl (toString $script) $ | quote }}
@@ -23,16 +23,20 @@ data:
   file.{{ $file }}: {{ tpl (toString $content) $ | quote }}
   {{- end }}
 ---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-actions-runner
+  namespace: {{ $ns }}
+automountServiceAccountToken: false
+---
+# What this tenant's snippets may do, held by its runner.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: demo-actions
   namespace: {{ $ns }}
 rules:
-  # Read this tenant's actions.
-  - apiGroups: [""]
-    resources: [configmaps]
-    verbs: [get, list]
   # Proofs: the log lines a demo points at.
   - apiGroups: [""]
     resources: [pods]
@@ -60,6 +64,37 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: demo-actions
+subjects:
+  - kind: ServiceAccount
+    name: demo-actions-runner
+    namespace: {{ $ns }}
+---
+# All the service itself may do here: read this tenant's actions and act as
+# its runner.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-actions-service
+  namespace: {{ $ns }}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [demo-actions]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    resourceNames: [demo-actions-runner]
+    verbs: [impersonate]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-actions-service
+  namespace: {{ $ns }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-actions-service
 subjects:
   - kind: ServiceAccount
     name: {{ $a.serviceAccount.name }}

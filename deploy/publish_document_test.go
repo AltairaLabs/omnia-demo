@@ -54,6 +54,7 @@ exec "$REAL_KUBECTL" "$@"
 EOS
 cat >"$f/curl" <<'EOS'
 #!/usr/bin/env bash
+if [ -n "${HDR_COPY:-}" ]; then for a in "$@"; do case "$a" in @*) cat "${a#@}" >>"$HDR_COPY";; esac; done; fi
 printf 'curl %s\n' "$*" >>"$FAKE_LOG"
 case "${!#}" in
   */healthz) printf ok ;;
@@ -406,5 +407,22 @@ func TestRemoveInClusterUsesServiceProxy(t *testing.T) {
 	}
 	if logIndex(r.Log, "curl", "-X DELETE", proxyURL) < 0 {
 		t.Fatalf("no DELETE through the service proxy: %v", r.Log)
+	}
+}
+
+// From the demo actions service the write acts as the tenant's runner: the
+// header file curl reads carries Impersonate-User.
+func TestPublishInClusterImpersonates(t *testing.T) {
+	f := t.TempDir() + "/hdr"
+	r, _ := runPublishInCluster(t, map[string]string{"PUBLISH_IMPERSONATE": "system:serviceaccount:larkmere-mutual:demo-actions-runner", "HDR_COPY": f}, publishArgs)
+	if r.Err != nil {
+		t.Fatalf("%v\n%s", r.Err, r.Out)
+	}
+	b, err := os.ReadFile(f)
+	if err != nil {
+		t.Fatalf("no header file was read: %v", err)
+	}
+	if !strings.Contains(string(b), "Impersonate-User: system:serviceaccount:larkmere-mutual:demo-actions-runner") {
+		t.Errorf("headers:\n%s", b)
 	}
 }

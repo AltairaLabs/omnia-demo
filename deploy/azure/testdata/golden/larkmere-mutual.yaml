@@ -38,6 +38,14 @@ metadata:
     app.kubernetes.io/part-of: omnia-demo
 automountServiceAccountToken: false
 ---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-actions-runner
+  namespace: larkmere-mutual
+automountServiceAccountToken: false
+---
 # Source: omnia-demo/templates/ingest.yaml
 # Ingests the company's documents as institutional memory, on a schedule. The
 # connector crawls the company's intranet (templates/intranet.yaml) over HTTP,
@@ -353,16 +361,16 @@ data:
     }
 ---
 # Source: omnia-demo/templates/demo-actions-tenant.yaml
-# This tenant's demo actions, which the demo actions service (in halvern-partners)
-# reads from this labelled ConfigMap and runs with this Role. Keys:
+# This tenant's demo actions. The demo actions service (in halvern-partners) reads
+# this ConfigMap, and only this one, and runs each snippet as this tenant's
+# runner ServiceAccount (by impersonation), which holds the Role below: a
+# snippet can act only in this namespace, whatever it says. Keys:
 # action.<name> (the snippet), timeout.<name>, file.<filename>.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: demo-actions
   namespace: larkmere-mutual
-  labels:
-    omnia-demo.altairalabs.ai/actions: "true"
 data:
   action.canary-reset: "kubectl -n larkmere-mutual scale deploy card-callers --replicas=0 >/dev/null\n# End a live rollout the documented way: a candidate equal to the spec is a\n# rollback, and the controller returns its routing to stable and removes the\n# canary. Dropping spec.rollout instead leaves the operator-owned\n# VirtualService sending the last weight to a canary with no pods (503s).\nif [[ -n \"$(kubectl -n larkmere-mutual get agentruntime pii-chat -o jsonpath='{.spec.rollout.candidate}')\" ]]; then\n  ref=\"$(kubectl -n larkmere-mutual get agentruntime pii-chat -o jsonpath='{.spec.promptPackRef}')\"\n  kubectl -n larkmere-mutual patch agentruntime pii-chat --type merge \\\n    -p \"{\\\"spec\\\":{\\\"rollout\\\":{\\\"candidate\\\":{\\\"promptPackRef\\\":$ref}}}}\" >/dev/null\n  echo \"Rolling back the live canary...\"\n  until ! kubectl -n larkmere-mutual get deploy pii-chat-canary >/dev/null 2>&1; do sleep 5; done\nfi\nkubectl -n larkmere-mutual patch agentruntime pii-chat --type merge \\\n  -p '{\"spec\":{\"rollout\":null,\"promptPackRef\":{\"name\":\"pii-chat-pack\",\"version\":\"1.0.0\"}}}' >/dev/null\n# Wait for the stable Deployment to settle: a canary started while it is\n# still rolling (2.0.0 back to 1.0.0) raced it.\nsleep 3\nkubectl -n larkmere-mutual rollout status deploy/pii-chat --timeout=300s >/dev/null\necho \"pii-chat back on 1.0.0, no rollout, callers stopped\"\n"
   action.canary-start-2-0: "version=2.0\nslug=\"${version//./-}\"\nkubectl -n larkmere-mutual get promptpack \"pii-chat-pack-v$slug\" -o name >/dev/null\n# One gate for every version and run: it counts only this agent's candidate\n# results since the rollout started (Omnia #3997).\nevaldef=\"$(kubectl -n larkmere-mutual get rolloutanalysis/card-support-gate -o jsonpath='{.spec.metrics[0].provider.arenaEval.evalDef}')\"\ngate='{\"analysis\":{\"templateName\":\"card-support-gate\"}}'\npatch=\"$(jq -n -c --arg ver \"$version.0\" --arg wp waypoint --argjson gate \"$gate\" '{spec: {rollout: {\n  candidate: {promptPackRef: {name: \"pii-chat-pack\", version: $ver}},\n  steps: [{setWeight: 20}, $gate, {setWeight: 50}, $gate, {setWeight: 100}, $gate],\n  rollback: {mode: \"automatic\"},\n  trafficRouting: {mode: \"mesh\", mesh: {waypoint: $wp}}}}}')\"\necho \"Rolling out member assistant $version.0 to pii-chat: 20%, 50%, 100%, gated by the judge ($evaldef)\"\nkubectl -n larkmere-mutual patch agentruntime pii-chat --type merge -p \"$patch\" >/dev/null\nkubectl -n larkmere-mutual scale deploy card-callers --replicas=1 >/dev/null\necho \"Callers started. Watch the agent's rollout in the dashboard, or press Canary status.\"\n"
@@ -1752,16 +1760,13 @@ subjects:
   - { kind: ServiceAccount, name: memory-larkmere-mutual-default, namespace: larkmere-mutual }
 ---
 # Source: omnia-demo/templates/demo-actions-tenant.yaml
+# What this tenant's snippets may do, held by its runner.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: demo-actions
   namespace: larkmere-mutual
 rules:
-  # Read this tenant's actions.
-  - apiGroups: [""]
-    resources: [configmaps]
-    verbs: [get, list]
   # Proofs: the log lines a demo points at.
   - apiGroups: [""]
     resources: [pods]
@@ -1830,6 +1835,24 @@ rules:
     verbs:
     - get
 ---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+# All the service itself may do here: read this tenant's actions and act as
+# its runner.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-actions-service
+  namespace: larkmere-mutual
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [demo-actions]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    resourceNames: [demo-actions-runner]
+    verbs: [impersonate]
+---
 # Source: omnia-demo/templates/galaxy.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -1854,6 +1877,21 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: demo-actions
+subjects:
+  - kind: ServiceAccount
+    name: demo-actions-runner
+    namespace: larkmere-mutual
+---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-actions-service
+  namespace: larkmere-mutual
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-actions-service
 subjects:
   - kind: ServiceAccount
     name: demo-actions
