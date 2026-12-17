@@ -1,4 +1,17 @@
 ---
+# Source: omnia-demo/templates/demo-actions.yaml
+# The demo actions service (services/demo-actions). The catalogue's nginx
+# proxies <catalogue.path>/run/ here behind the dashboard sign-in, and the
+# service checks the session again itself: the workspace's isolation policy
+# admits every pod in this namespace, so a NetworkPolicy here could not make
+# the catalogue its only caller. Its rights are the Roles tenant releases
+# bind to this ServiceAccount (demo-actions-tenant.yaml).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-actions
+  namespace: halvern-partners
+---
 # Source: omnia-demo/templates/catalogue.yaml
 # A static page describing every demo tenant and its demos, served at
 # <dashboard host><catalogue.path>/ behind the dashboard's own sign-in: the
@@ -756,6 +769,24 @@ data:
       location @omnia_login_3 {
         return 302 /api/v1/auth/login?returnTo=/ellens-assistant/;
       }
+      # /demo-catalog/run/ -> http://demo-actions.halvern-partners.svc.cluster.local:8080, behind the same sign-in. Absolute paths
+      # the site uses are rewritten under the prefix (rewrites), and its
+      # redirects and WebSocket upgrades pass through.
+      location = /demo-catalog/run { return 302 /demo-catalog/run/; }
+      location /demo-catalog/run/ {
+        auth_request /_omnia_auth;
+        error_page 401 403 = @omnia_login_4;
+        proxy_pass http://demo-actions.halvern-partners.svc.cluster.local:8080/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $omnia_connection_upgrade;
+        proxy_read_timeout 1h;
+        proxy_redirect / /demo-catalog/run/;
+      }
+      location @omnia_login_4 {
+        return 302 /api/v1/auth/login?returnTo=/demo-catalog/run/;
+      }
       # The dashboard's session check, with the caller's cookie and nothing
       # else. A 2xx serves the page; a 401 goes to the login.
       location = /_omnia_auth {
@@ -781,6 +812,16 @@ metadata:
   namespace: halvern-partners
 spec:
   selector: { app.kubernetes.io/name: demo-catalogue }
+  ports: [{ name: http, port: 8080, targetPort: http }]
+---
+# Source: omnia-demo/templates/demo-actions.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-actions
+  namespace: halvern-partners
+spec:
+  selector: { app.kubernetes.io/name: demo-actions }
   ports: [{ name: http, port: 8080, targetPort: http }]
 ---
 # Source: omnia-demo/templates/halvern-site.yaml
@@ -813,7 +854,7 @@ spec:
     metadata:
       labels: { app.kubernetes.io/name: demo-catalogue }
       annotations:
-        checksum/content: b8df948868221d4856ebcefad853b5d9a0f30a87d2253b26311aaf91b704ab69
+        checksum/content: 197cf36eedc98658b9b7249407796a3ea538b2788484289ca8fc87f90f45e4ae
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -839,6 +880,46 @@ spec:
       volumes:
         - name: content
           configMap: { name: demo-catalogue }
+        - name: tmp
+          emptyDir: {}
+---
+# Source: omnia-demo/templates/demo-actions.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-actions
+  namespace: halvern-partners
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: demo-actions }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: demo-actions }
+    spec:
+      serviceAccountName: demo-actions
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: demo-actions
+          image: ghcr.io/altairalabs/omnia-demo-demo-actions:0.2.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - --namespaces=larkmere-mutual,wrenmoor-energy,halvern-partners,halvern-research
+            - --auth-url=http://omnia-management-api.omnia.svc.cluster.local:8080
+          ports: [{ name: http, containerPort: 8080 }]
+          readinessProbe: { httpGet: { path: /healthz, port: http } }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
         - name: tmp
           emptyDir: {}
 ---

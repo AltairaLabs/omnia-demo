@@ -1,0 +1,65 @@
+{{- if and .Values.actions.service.enabled .Values.catalogue.enabled }}
+{{- $ns := .Values.namespace }}
+{{- $a := .Values.actions }}
+# The demo actions service (services/demo-actions). The catalogue's nginx
+# proxies <catalogue.path>/run/ here behind the dashboard sign-in, and the
+# service checks the session again itself: the workspace's isolation policy
+# admits every pod in this namespace, so a NetworkPolicy here could not make
+# the catalogue its only caller. Its rights are the Roles tenant releases
+# bind to this ServiceAccount (demo-actions-tenant.yaml).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $a.serviceAccount.name }}
+  namespace: {{ $ns }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-actions
+  namespace: {{ $ns }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: demo-actions }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: demo-actions }
+    spec:
+      serviceAccountName: {{ $a.serviceAccount.name }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: demo-actions
+          image: {{ include "omnia-demo.image" (dict "root" . "image" $a.service.image) }}
+          imagePullPolicy: {{ $a.service.image.pullPolicy }}
+          args:
+            - --namespaces={{ join "," $a.service.namespaces }}
+            {{- with .Values.catalogue.authURL }}
+            - --auth-url={{ . }}
+            {{- end }}
+          ports: [{ name: http, containerPort: 8080 }]
+          readinessProbe: { httpGet: { path: /healthz, port: http } }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-actions
+  namespace: {{ $ns }}
+spec:
+  selector: { app.kubernetes.io/name: demo-actions }
+  ports: [{ name: http, port: 8080, targetPort: http }]
+{{- end }}

@@ -90,6 +90,14 @@ arenaTemplateSources:
 # The public website, the Practice Desk and the design-system reference.
 halvernSite: { enabled: true }
 
+# The demo actions service, behind the catalogue's sign-in: the catalogue's
+# buttons run the actions these tenants declare (profiles/<tenant>.yaml
+# actions.items). A tenant that isn't installed simply has none.
+actions:
+  service:
+    enabled: true
+    namespaces: [larkmere-mutual, wrenmoor-energy, halvern-partners, halvern-research]
+
 # The demo catalogue (every tenant's demos), at
 # https://<your dashboard host>/demo-catalog/ behind the dashboard
 # sign-in. One release carries it; it belongs to the partner presenting the work.
