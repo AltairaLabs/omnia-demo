@@ -95,3 +95,43 @@ func TestCataloguePageRules(t *testing.T) {
 		}
 	}
 }
+
+var tenantIDs = []string{"larkmere-mutual", "wrenmoor-energy", "halvern-partners", "ellens-assistant"}
+
+// The tenants sit behind tabs, one per tenant in page order, each tab showing
+// the tenant's mark and each tenant's heading its logo. The tabs are links to
+// the tenant sections, so they work without script and old #tenant links
+// still open the right tab.
+func TestCatalogueTenantTabs(t *testing.T) {
+	page := readCataloguePage(t)
+	start := strings.Index(page, `<nav class="tabs"`)
+	if start < 0 {
+		t.Fatal("no tenant tab bar")
+	}
+	nav, _, _ := strings.Cut(page[start:], "</nav>")
+	tabs := regexp.MustCompile(`<a class="tab" href="#([a-z-]+)">`).FindAllStringSubmatch(nav, -1)
+	if len(tabs) != len(tenantIDs) {
+		t.Fatalf("want %d tabs, got %d", len(tenantIDs), len(tabs))
+	}
+	for i, id := range tenantIDs {
+		if tabs[i][1] != id {
+			t.Errorf("tab %d is #%s, want #%s", i, tabs[i][1], id)
+		}
+	}
+	if strings.Count(nav, "<svg") != len(tenantIDs) {
+		t.Errorf("every tab carries its tenant's mark: %d marks", strings.Count(nav, "<svg"))
+	}
+	for _, id := range tenantIDs {
+		at := strings.Index(page, `<section class="tenant" id="`+id+`"`)
+		if at < 0 {
+			t.Fatalf("no section for %s", id)
+		}
+		head, _, _ := strings.Cut(page[at:], "</h2>")
+		if !strings.Contains(head, "<svg") {
+			t.Errorf("%s's heading has no logo", id)
+		}
+	}
+	if strings.Contains(page, "c2pa") {
+		t.Error("inlined logos still carry their provenance metadata")
+	}
+}

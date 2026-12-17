@@ -170,6 +170,44 @@ data:
         .cards { grid-template-columns: 1fr; }
         .acts ol { grid-template-columns: repeat(2, 1fr); }
       }
+    
+      /* Tenants as tabs. The tabs are links to the tenant sections, so the open
+         tenant is the one the address points at (or holds the card it points
+         at); with none, the first. No script. */
+      .tenants { margin-top: 40px; }
+      .tabs {
+        position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; overflow-x: auto;
+        background: var(--bg); border-bottom: 1px solid var(--line); padding-top: 8px;
+      }
+      .tab {
+        display: flex; align-items: center; gap: 9px; padding: 9px 16px 10px; white-space: nowrap;
+        color: var(--muted); font-weight: 600; font-size: 14.5px;
+        border: 1px solid transparent; border-bottom: 3px solid transparent; border-radius: 10px 10px 0 0;
+      }
+      .tab:hover { color: var(--ink); text-decoration: none; background: color-mix(in srgb, var(--panel) 60%, var(--bg)); }
+      .tab .mark { width: 26px; height: 26px; flex: none; border-radius: 7px; }
+      .tab .avatar { border-radius: 50%; }
+      .tenants section.tenant { display: none; margin-top: 22px; scroll-margin-top: 70px; }
+      .tenants:not(:has(section.tenant:target, section.tenant :target)) section.tenant:first-of-type,
+      .tenants section.tenant:target, .tenants section.tenant:has(:target) { display: block; }
+      .tenants article.demo { scroll-margin-top: 76px; }
+      .tenant-head h2.logo { line-height: 0; }
+      .tenant-head h2.logo .lockup { height: 40px; width: auto; }
+      .tenant-head h2.logo .lockup.tall { height: 50px; }
+      .tenants .tenant-head { align-items: center; }
+      .tenant-head h2.person { display: flex; align-items: center; gap: 12px; }
+      .tenant-head h2.person .avatar { width: 44px; height: 44px; border-radius: 50%; }
+      /* The lockups are drawn for light backgrounds: give them one on a dark page. */
+      @media (prefers-color-scheme: dark) {
+        .tenant-head h2.logo { background: #fbfaf8; border-radius: 10px; padding: 6px 12px; }
+      }
+    
+      /* Generated: the tab whose tenant is open. */
+      .tenants:has(#larkmere-mutual:target, #larkmere-mutual :target) .tab[href="#larkmere-mutual"],
+      .tenants:has(#wrenmoor-energy:target, #wrenmoor-energy :target) .tab[href="#wrenmoor-energy"],
+      .tenants:has(#halvern-partners:target, #halvern-partners :target) .tab[href="#halvern-partners"],
+      .tenants:has(#ellens-assistant:target, #ellens-assistant :target) .tab[href="#ellens-assistant"],
+      .tenants:not(:has(section.tenant:target, section.tenant :target)) .tab:first-child { color: var(--ink); border-bottom-color: var(--action); background: var(--panel); }
     </style>
     <link rel="stylesheet" href="brand.css">
     </head>
@@ -250,10 +288,16 @@ data:
       <p class="story">Everything runs on a real model, so wording varies from take to take. If an answer surprises you, say so and run it again; never change the setup to fit the take.</p>
     </details>
     
-    
+    <section class="tenants" aria-label="Demos by tenant">
+    <nav class="tabs" aria-label="Tenants">
+      <a class="tab" href="#larkmere-mutual"><svg class="mark" role="img" aria-label="Larkmere Mutual" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="18" fill="#0A2119"></rect><circle cx="32" cy="25" r="9.5" fill="#29C68F"></circle><rect x="15" y="40" width="34" height="5" rx="2.5" fill="#FBF9F5"></rect><rect x="21" y="49" width="22" height="5" rx="2.5" fill="#FBF9F5" opacity="0.55"></rect></svg><span>Larkmere Mutual</span></a>
+      <a class="tab" href="#wrenmoor-energy"><svg class="mark" role="img" aria-label="Wrenmoor Energy" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="#13543d"/><circle cx="45.5" cy="18.5" r="13.5" fill="#e8b45e"/></svg><span>Wrenmoor Energy</span></a>
+      <a class="tab" href="#halvern-partners"><svg class="mark" role="img" aria-label="Halvern Partners" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="10" fill="#1F2A44"/><rect x="18" y="16" width="8" height="32" fill="#F7F5F0"/><rect x="38" y="16" width="8" height="32" fill="#F7F5F0"/><rect x="26" y="28" width="12" height="6" fill="#B08D57"/></svg><span>Halvern Partners</span></a>
+      <a class="tab" href="#ellens-assistant"><svg class="mark avatar" role="img" aria-label="Ellen Whitcomb" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="#E7DFF3"/><path d="M17 29c0-12 6-19 15-19s15 7 15 19v14H17z" fill="#5A3B2B"/><path d="M9 55c3-9 12-13 23-13s20 4 23 13a32 32 0 0 1-46 0z" fill="#6B4E9B"/><rect x="28" y="35" width="8" height="9" rx="3" fill="#D9A383"/><ellipse cx="32" cy="28" rx="10" ry="11.5" fill="#E8B796"/><path d="M21 27c2-9 7-12 12-12 6 0 10 4 11 12-6-1-11-4-14-8-2 4-5 7-9 8z" fill="#5A3B2B"/><circle cx="28.3" cy="29" r="1.2" fill="#3A2A22"/><circle cx="35.7" cy="29" r="1.2" fill="#3A2A22"/><path d="M29 34c1.8 1.5 4.2 1.5 6 0" stroke="#A0584A" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg><span>Ellen&#39;s assistant</span></a>
+    </nav>
     <section class="tenant" id="larkmere-mutual" style="--tenant:#13724F">
       <div class="tenant-head">
-        <h2>Larkmere Mutual</h2>
+        <h2 class="logo"><svg class="lockup tall" role="img" aria-label="Larkmere Mutual" xmlns="http://www.w3.org/2000/svg" viewBox="0 4 200 64"><rect x="4" y="8" width="56" height="56" rx="16" fill="#0A2119"></rect><circle cx="32" cy="30" r="8.5" fill="#29C68F"></circle><rect x="17" y="43" width="30" height="4.5" rx="2.25" fill="#FBF9F5"></rect><rect x="22.5" y="51" width="19" height="4.5" rx="2.25" fill="#FBF9F5" opacity="0.55"></rect><text x="76" y="41" font-family="Manrope, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="26" font-weight="700" letter-spacing="-0.8" fill="#0A2119">Larkmere</text><text x="76" y="58" font-family="Manrope, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" letter-spacing="2.2" fill="#0A2119" opacity="0.6">MUTUAL</text></svg></h2>
         <span class="role">Mutual insurer and lender</span>
         <a href="/agents?workspace=larkmere-mutual">Open workspace &rarr;</a>
       </div>
@@ -410,7 +454,7 @@ data:
     </section>
     <section class="tenant" id="wrenmoor-energy" style="--tenant:#13543D">
       <div class="tenant-head">
-        <h2>Wrenmoor Energy</h2>
+        <h2 class="logo"><svg class="lockup" role="img" aria-label="Wrenmoor Energy" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 270 48"><g transform="scale(0.75)"><circle cx="32" cy="32" r="32" fill="#13543d"/><circle cx="45.5" cy="18.5" r="13.5" fill="#e8b45e"/></g><text x="60" y="31" font-family="Helvetica, Arial, sans-serif" font-size="20" font-weight="700" fill="#13543d" textLength="90" lengthAdjust="spacingAndGlyphs">Wrenmoor</text><text x="170" y="31" font-family="Helvetica, Arial, sans-serif" font-size="20" font-weight="400" fill="#4b5952" textLength="78" lengthAdjust="spacingAndGlyphs">Energy</text></svg></h2>
         <span class="role">Wind and solar supplier</span>
         <a href="/agents?workspace=wrenmoor-energy">Open workspace &rarr;</a>
       </div>
@@ -500,7 +544,7 @@ data:
     </section>
     <section class="tenant" id="halvern-partners" style="--tenant:#1F2A44">
       <div class="tenant-head">
-        <h2>Halvern Partners</h2>
+        <h2 class="logo"><svg class="lockup" role="img" aria-label="Halvern Partners" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 48"><g transform="scale(0.75)"><rect width="64" height="64" rx="10" fill="#1F2A44"/><rect x="18" y="16" width="8" height="32" fill="#F7F5F0"/><rect x="38" y="16" width="8" height="32" fill="#F7F5F0"/><rect x="26" y="28" width="12" height="6" fill="#B08D57"/></g><text x="60" y="31" font-family="Georgia, 'Times New Roman', serif" font-size="20" font-weight="700" fill="#1F2A44" textLength="80" lengthAdjust="spacingAndGlyphs">Halvern</text><text x="152" y="31" font-family="Georgia, 'Times New Roman', serif" font-size="20" font-weight="400" fill="#B08D57" textLength="80" lengthAdjust="spacingAndGlyphs">Partners</text></svg></h2>
         <span class="role">Legaltech systems integrator</span>
         <a href="/projects?workspace=halvern-partners">Open workspace &rarr;</a>
       </div>
@@ -576,7 +620,7 @@ data:
     </section>
     <section class="tenant" id="ellens-assistant" style="--tenant:#6B4E9B">
       <div class="tenant-head">
-        <h2>Ellen's assistant</h2>
+        <h2 class="person"><svg class="avatar" role="img" aria-label="Ellen Whitcomb" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="32" fill="#E7DFF3"/><path d="M17 29c0-12 6-19 15-19s15 7 15 19v14H17z" fill="#5A3B2B"/><path d="M9 55c3-9 12-13 23-13s20 4 23 13a32 32 0 0 1-46 0z" fill="#6B4E9B"/><rect x="28" y="35" width="8" height="9" rx="3" fill="#D9A383"/><ellipse cx="32" cy="28" rx="10" ry="11.5" fill="#E8B796"/><path d="M21 27c2-9 7-12 12-12 6 0 10 4 11 12-6-1-11-4-14-8-2 4-5 7-9 8z" fill="#5A3B2B"/><circle cx="28.3" cy="29" r="1.2" fill="#3A2A22"/><circle cx="35.7" cy="29" r="1.2" fill="#3A2A22"/><path d="M29 34c1.8 1.5 4.2 1.5 6 0" stroke="#A0584A" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg><span>Ellen's assistant</span></h2>
         <span class="role">The person's side, not a company</span>
         <a href="/agents?workspace=ellens-assistant">Open workspace &rarr;</a>
       </div>
@@ -606,6 +650,7 @@ data:
           </div></details>
       </article>
       </div>
+    </section>
     </section>
     
     <footer>
@@ -768,7 +813,7 @@ spec:
     metadata:
       labels: { app.kubernetes.io/name: demo-catalogue }
       annotations:
-        checksum/content: 10f270d109b50aef2559597ebeea2fab6baba6be58fb3c65c60557c3ea518426
+        checksum/content: b8df948868221d4856ebcefad853b5d9a0f30a87d2253b26311aaf91b704ab69
     spec:
       automountServiceAccountToken: false
       securityContext:
