@@ -351,3 +351,60 @@ func TestPublishRejectsBadNames(t *testing.T) {
 		t.Errorf("nothing may run first: %v", r.Log)
 	}
 }
+
+// In-cluster (the demo-actions service): no site file and no port-forward;
+// the write goes through the API server's service proxy with the pod's own
+// ServiceAccount token, which needs services/proxy on intranet and nothing
+// on the network.
+func runPublishInCluster(t *testing.T, env map[string]string, args string) (scripttest.Result, string) {
+	t.Helper()
+	sa := t.TempDir()
+	if err := os.WriteFile(filepath.Join(sa, "token"), []byte("tok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sa, "ca.crt"), []byte("ca"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	all := map[string]string{"PUBLISH_IN_CLUSTER": "1", "PUBLISH_SA_DIR": sa, "SITE": "/nonexistent/site.yaml"}
+	for k, v := range env {
+		all[k] = v
+	}
+	return runPublish(t, all, args), sa
+}
+
+const proxyURL = "https://kubernetes.default.svc/api/v1/namespaces/larkmere-mutual/services/intranet:8080/proxy/docs/member-guidance/flood-claims"
+
+func TestPublishInClusterUsesServiceProxy(t *testing.T) {
+	r, sa := runPublishInCluster(t, nil, publishArgs)
+	if r.Err != nil {
+		t.Fatalf("%v\n%s", r.Err, r.Out)
+	}
+	put := logIndex(r.Log, "curl", "-X PUT", "--cacert "+filepath.Join(sa, "ca.crt"), proxyURL)
+	if put < 0 {
+		t.Fatalf("no PUT through the service proxy: %v", r.Log)
+	}
+	if logIndex(r.Log, "port-forward") >= 0 || logIndex(r.Log, "/healthz") >= 0 {
+		t.Errorf("in-cluster must not port-forward: %v", r.Log)
+	}
+	if strings.Contains(r.Log[put], "tok") {
+		t.Errorf("the token is on curl's command line: %s", r.Log[put])
+	}
+	if logIndex(r.Log, " create job --from=cronjob/memory-ingest") < put {
+		t.Errorf("no ingest run after the write: %v", r.Log)
+	}
+	for _, l := range r.Log {
+		if strings.HasPrefix(l, "kubectl ") && strings.Contains(l, "--context") {
+			t.Errorf("in-cluster kubectl names a context: %s", l)
+		}
+	}
+}
+
+func TestRemoveInClusterUsesServiceProxy(t *testing.T) {
+	r, _ := runPublishInCluster(t, map[string]string{"FAKE_HTTP_CODE": "204"}, "--remove flood-claims larkmere-mutual member-guidance")
+	if r.Err != nil {
+		t.Fatalf("%v\n%s", r.Err, r.Out)
+	}
+	if logIndex(r.Log, "curl", "-X DELETE", proxyURL) < 0 {
+		t.Fatalf("no DELETE through the service proxy: %v", r.Log)
+	}
+}
