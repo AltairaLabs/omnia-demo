@@ -1038,7 +1038,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: demo-actions
-          image: ghcr.io/altairalabs/omnia-demo-demo-actions:0.2.0
+          image: ghcr.io/altairalabs/omnia-demo-demo-actions:sha-7060a2b
           imagePullPolicy: IfNotPresent
           args:
             - --namespaces=larkmere-mutual,wrenmoor-energy,halvern-partners,halvern-research
@@ -1096,7 +1096,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: site
-          image: ghcr.io/altairalabs/omnia-demo-sites:sha-682590d
+          image: ghcr.io/altairalabs/omnia-demo-sites:sha-7060a2b
           imagePullPolicy: IfNotPresent
           args:
             - --site

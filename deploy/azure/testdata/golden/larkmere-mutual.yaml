@@ -2060,7 +2060,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: stub
-          image: ghcr.io/altairalabs/omnia-demo-mortgage-underwriting:sha-682590d
+          image: ghcr.io/altairalabs/omnia-demo-mortgage-underwriting:sha-7060a2b
           imagePullPolicy: IfNotPresent
           args:
             - --account-api
@@ -2142,7 +2142,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: intranet
-          image: ghcr.io/altairalabs/omnia-demo-sites:sha-4a51c3d
+          image: ghcr.io/altairalabs/omnia-demo-sites:sha-7060a2b
           imagePullPolicy: IfNotPresent
           args:
             - --intranet
@@ -2217,7 +2217,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: portal
-          image: ghcr.io/altairalabs/omnia-demo-sites:sha-682590d
+          image: ghcr.io/altairalabs/omnia-demo-sites:sha-7060a2b
           imagePullPolicy: IfNotPresent
           # The agent facade's external listener, which edgeTrust opens to the
           # portal's asserted identity headers. --issuer-url makes the portal
@@ -2293,7 +2293,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: stub
-          image: ghcr.io/altairalabs/omnia-demo-mortgage-underwriting:sha-682590d
+          image: ghcr.io/altairalabs/omnia-demo-mortgage-underwriting:sha-7060a2b
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -2346,7 +2346,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: stub
-          image: ghcr.io/altairalabs/omnia-demo-mortgage-underwriting:sha-682590d
+          image: ghcr.io/altairalabs/omnia-demo-mortgage-underwriting:sha-7060a2b
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -2403,7 +2403,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: stub
-          image: ghcr.io/altairalabs/omnia-demo-mortgage-underwriting:sha-682590d
+          image: ghcr.io/altairalabs/omnia-demo-mortgage-underwriting:sha-7060a2b
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
@@ -2456,7 +2456,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: callers
-          image: ghcr.io/altairalabs/omnia-demo-sites:sha-682590d
+          image: ghcr.io/altairalabs/omnia-demo-sites:sha-7060a2b
           imagePullPolicy: IfNotPresent
           command: ["/card-callers"]
           args:
@@ -2493,7 +2493,7 @@ spec:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: galaxy-seed-b205c9940e
+  name: galaxy-seed-fdf873d5c2
   namespace: larkmere-mutual
   labels:
     app.kubernetes.io/part-of: omnia-demo
@@ -2543,7 +2543,7 @@ spec:
             - { name: kube-api-access, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true }
       containers:
         - name: seed
-          image: ghcr.io/altairalabs/omnia-demo-memory-seeder:sha-682590d
+          image: ghcr.io/altairalabs/omnia-demo-memory-seeder:sha-7060a2b
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c"]
           args:
@@ -2611,7 +2611,7 @@ spec:
           restartPolicy: OnFailure
           containers:
             - name: ingest
-              image: ghcr.io/altairalabs/omnia-demo-memory-ingestion:sha-4a51c3d
+              image: ghcr.io/altairalabs/omnia-demo-memory-ingestion:sha-7060a2b
               imagePullPolicy: IfNotPresent
               env:
                 - { name: MEMORY_API_URL, value: "http://memory-larkmere-mutual-default.larkmere-mutual.svc.cluster.local:8080" }
