@@ -989,7 +989,8 @@ actions:
   # This tenant's actions: name -> bash snippet, run under bash -euo pipefail
   # with kubectl's in-cluster config, $ACTION_NAMESPACE (this namespace) and
   # $ACTION_FILES (a directory holding `files`). No arguments: a snippet does
-  # one fixed thing.
+  # one fixed thing. Rendered with tpl, so a snippet can include one of the
+  # chart's templates (the canary's are in _demo-actions.tpl).
   items: {}
   # name -> Go duration; default 15m.
   timeouts: {}

@@ -1,4 +1,19 @@
 ---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+# This tenant's demo actions, which the demo actions service (in halvern-partners)
+# reads from this labelled ConfigMap and runs with this Role. Keys:
+# action.<name> (the snippet), timeout.<name>, file.<filename>.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: demo-actions
+  namespace: halvern-research
+  labels:
+    omnia-demo.altairalabs.ai/actions: "true"
+data:
+  action.research-start: "kubectl -n halvern-research patch scheduledfunction research-run --type merge -p '{\"spec\":{\"suspend\":false}}' >/dev/null\necho \"research-run firing every 30s; watch Costs for Halvern Partners Research. Stop it when the budget refuses it.\"\n"
+  action.research-stop: "kubectl -n halvern-research patch scheduledfunction research-run --type merge -p '{\"spec\":{\"suspend\":true}}' >/dev/null\necho \"research-run suspended\"\n"
+---
 # Source: omnia-demo/templates/research-function.yaml
 # Compiled from demos/research/arena: hack/build-packs.sh research.
 apiVersion: v1
@@ -122,6 +137,56 @@ metadata:
 data:
   mock-responses.yaml: |
     defaultResponse: '{"summary": "The change brings this matter''s closed-book products into scope. The supervising lawyer should check whether the client''s communications to existing customers meet the outcomes standard, and when the client last reviewed fair value for those products."}'
+---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-actions
+  namespace: halvern-research
+rules:
+  # Read this tenant's actions.
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, list]
+  # Proofs: the log lines a demo points at.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  # Resets: rollout restart and status, and scaling the demo's callers.
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [get, list, watch, patch]
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    verbs: [get, patch, update]
+  - apiGroups:
+    - omnia.altairalabs.ai
+    resourceNames:
+    - research-run
+    resources:
+    - scheduledfunctions
+    verbs:
+    - get
+    - patch
+---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-actions
+  namespace: halvern-research
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-actions
+subjects:
+  - kind: ServiceAccount
+    name: demo-actions
+    namespace: halvern-partners
 ---
 # Source: omnia-demo/templates/research-function.yaml
 apiVersion: omnia.altairalabs.ai/v1alpha1

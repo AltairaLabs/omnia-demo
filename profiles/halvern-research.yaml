@@ -18,3 +18,19 @@ workspace:
 
 researchFunction:
   enabled: true
+
+# Demo 10: start and stop the research run (the Makefile's research-start and
+# research-stop).
+actions:
+  items:
+    research-start: |
+      kubectl -n halvern-research patch scheduledfunction research-run --type merge -p '{"spec":{"suspend":false}}' >/dev/null
+      echo "research-run firing every 30s; watch Costs for Halvern Partners Research. Stop it when the budget refuses it."
+    research-stop: |
+      kubectl -n halvern-research patch scheduledfunction research-run --type merge -p '{"spec":{"suspend":true}}' >/dev/null
+      echo "research-run suspended"
+  rules:
+    - apiGroups: [omnia.altairalabs.ai]
+      resources: [scheduledfunctions]
+      resourceNames: [research-run]
+      verbs: [get, patch]

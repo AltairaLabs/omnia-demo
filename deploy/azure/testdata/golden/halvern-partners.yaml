@@ -804,6 +804,72 @@ data:
       }
     }
 ---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+# This tenant's demo actions, which the demo actions service (in halvern-partners)
+# reads from this labelled ConfigMap and runs with this Role. Keys:
+# action.<name> (the snippet), timeout.<name>, file.<filename>.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: demo-actions
+  namespace: halvern-partners
+  labels:
+    omnia-demo.altairalabs.ai/actions: "true"
+data:
+  action.build-loop-reset: "ids=\"$(kubectl -n halvern-partners get arenaprojects -o name | sed 's|.*/||' | grep -E '^contract-triage-[a-z0-9]{8}$' || true)\"\nfor id in $ids; do\n  echo \"Deleting project $id and what Omnia made for it\"\n  kubectl -n halvern-partners delete agentruntime,promptpacksource,promptpack -l \"omnia.altairalabs.ai/arena-project=$id\" --ignore-not-found >/dev/null\n  kubectl -n halvern-partners delete arenaproject \"$id\" --ignore-not-found >/dev/null\ndone\nif kubectl -n halvern-partners get agentruntime contract-triage >/dev/null 2>&1; then\n  echo \"Deleting agent contract-triage\"\n  kubectl -n halvern-partners delete agentruntime contract-triage >/dev/null\nfi\necho \"halvern-partners ready for a take\"\n"
+---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-actions
+  namespace: halvern-partners
+rules:
+  # Read this tenant's actions.
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, list]
+  # Proofs: the log lines a demo points at.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  # Resets: rollout restart and status, and scaling the demo's callers.
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [get, list, watch, patch]
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    verbs: [get, patch, update]
+  - apiGroups:
+    - omnia.altairalabs.ai
+    resources:
+    - arenaprojects
+    - agentruntimes
+    - promptpacksources
+    - promptpacks
+    verbs:
+    - get
+    - list
+    - delete
+---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-actions
+  namespace: halvern-partners
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-actions
+subjects:
+  - kind: ServiceAccount
+    name: demo-actions
+    namespace: halvern-partners
+---
 # Source: omnia-demo/templates/catalogue.yaml
 apiVersion: v1
 kind: Service

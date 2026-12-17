@@ -14,13 +14,13 @@ metadata:
     omnia-demo.altairalabs.ai/actions: "true"
 data:
   {{- range $name, $script := $a.items }}
-  action.{{ $name }}: {{ $script | quote }}
+  action.{{ $name }}: {{ tpl (toString $script) $ | quote }}
   {{- end }}
   {{- range $name, $t := $a.timeouts }}
   timeout.{{ $name }}: {{ $t | quote }}
   {{- end }}
   {{- range $file, $content := $a.files }}
-  file.{{ $file }}: {{ tpl $content $ | quote }}
+  file.{{ $file }}: {{ tpl (toString $content) $ | quote }}
   {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1

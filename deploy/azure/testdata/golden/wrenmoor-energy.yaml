@@ -510,6 +510,28 @@ data:
       }
     }
 ---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+# This tenant's demo actions, which the demo actions service (in halvern-partners)
+# reads from this labelled ConfigMap and runs with this Role. Keys:
+# action.<name> (the snippet), timeout.<name>, file.<filename>.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: demo-actions
+  namespace: wrenmoor-energy
+  labels:
+    omnia-demo.altairalabs.ai/actions: "true"
+data:
+  action.proof-irreversible-refusal: "kubectl -n wrenmoor-energy logs deploy/incident-agent --all-containers --since=10m \\\n  | grep broker_tool_decision || echo \"No proof line yet: run the beat first.\"\n"
+  action.proof-ops-untouched: "kubectl -n wrenmoor-energy logs deploy/wrenmoor-ops --since=10m \\\n  | grep 'tool request' || echo \"No tool requests in the last 10 minutes.\"\n"
+  action.publish-manual-update: "publish-document \"$ACTION_FILES/isolation-and-safety.md\" wrenmoor-energy field-manuals\n"
+  action.remove-manual-update: "publish-document --remove isolation-and-safety wrenmoor-energy field-manuals\n"
+  action.reset-ops: "kubectl -n wrenmoor-energy rollout restart deploy/wrenmoor-ops\nkubectl -n wrenmoor-energy rollout status deploy/wrenmoor-ops --timeout=5m\n"
+  action.reset-wren-account: "kubectl -n wrenmoor-energy rollout restart deploy/wren-account\nkubectl -n wrenmoor-energy rollout status deploy/wren-account --timeout=5m\n"
+  timeout.publish-manual-update: "30m"
+  timeout.remove-manual-update: "30m"
+  file.isolation-and-safety.md: "# Isolation and safety documents (WESR section 4)\n\nWrenmoor Energy Safety Rules, section 4: Isolation and Earthing. Applies to all\nwork on high-voltage (HV, above 1kV) equipment on the Wrenmoor Energy\ndistribution network.\n\n## The rule\n\nNo work starts on HV equipment until it has been isolated, proved dead and\nearthed, and a safety document has been issued for it by an Authorised Person\n(AP). There are no exceptions for time pressure, customers off supply, or\nequipment believed to be dead already. A cable that is \"almost certainly dead\"\nis treated as live.\n\n## Safety documents\n\n| Document | Used for | Issued by |\n|---|---|---|\n| Permit to Work (PTW) | Work on isolated, earthed HV equipment | Authorised Person |\n| Sanction for Test (SFT) | Testing that needs earths removed | Authorised Person |\n| Limitation of Access (LOA) | Work near, not on, HV equipment | Authorised Person |\n\nOnly an Authorised Person can issue, transfer or cancel a safety document. The\nNetwork Control Centre (NCC) records every issue and cancellation. Nobody else,\nand no system, can authorise work in their place.\n\n## Isolation steps\n\n1. Agree the switching schedule with the Network Control Centre before any\n   switching (see WE-SW-01).\n2. Open the points of isolation and lock them off with a personal safety lock.\n3. Fit caution notices at every point of isolation.\n4. Prove dead at the point of work with an approved voltage indicator. Prove\n   the indicator on a known live source, or a proving unit, immediately before\n   and immediately after the test.\n5. Photograph the indicator showing dead and attach the photo to the job in FieldDesk before you apply any earths.\n6. Apply circuit main earths at the points of isolation, then drain earths at\n   the point of work.\n7. Receive the Permit to Work from the Authorised Person, read it, and sign\n   for it. Work starts only then.\n\n## Approach distances\n\nKeep at least 0.8m from exposed live 11kV conductors and 1.0m from 33kV, unless\nworking under a Limitation of Access that states otherwise.\n\n## When it goes wrong\n\nIf anyone is injured or there is danger to life, make the area safe without\nputting yourself at risk, call 999, then call the Network Control Centre on the\nradio or on 0306 999 0142.\n"
+---
 # Source: omnia-demo/templates/field-service.yaml
 # pack.json is COMPILED, not authored here. The source of truth is the
 # PromptArena project at demos/field-service/arena. Regenerate with:
@@ -1404,6 +1426,75 @@ spec:
   resources:
     requests:
       storage: 64Mi
+---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: demo-actions
+  namespace: wrenmoor-energy
+rules:
+  # Read this tenant's actions.
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, list]
+  # Proofs: the log lines a demo points at.
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  # Resets: rollout restart and status, and scaling the demo's callers.
+  - apiGroups: [apps]
+    resources: [deployments, replicasets]
+    verbs: [get, list, watch, patch]
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    verbs: [get, patch, update]
+  - apiGroups:
+    - ""
+    resourceNames:
+    - intranet
+    - intranet:8080
+    resources:
+    - services/proxy
+    verbs:
+    - get
+    - create
+    - update
+    - delete
+  - apiGroups:
+    - batch
+    resources:
+    - jobs
+    verbs:
+    - get
+    - list
+    - create
+  - apiGroups:
+    - batch
+    resourceNames:
+    - memory-ingest
+    resources:
+    - cronjobs
+    verbs:
+    - get
+---
+# Source: omnia-demo/templates/demo-actions-tenant.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: demo-actions
+  namespace: wrenmoor-energy
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: demo-actions
+subjects:
+  - kind: ServiceAccount
+    name: demo-actions
+    namespace: halvern-partners
 ---
 # Source: omnia-demo/templates/data-analyst.yaml
 apiVersion: v1
